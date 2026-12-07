@@ -2,6 +2,10 @@ name: Build portable (Windows)
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Số phiên bản phát hành (VD v1.0.0). Để trống = chỉ build thử"
+        required: false
   push:
     branches: [main]
   release:
@@ -36,7 +40,11 @@ jobs:
           name: CongNoCN-portable-win64
           path: CongNoCN-portable-win64.zip
       - name: Đính kèm vào Release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.version != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.version || github.ref_name }}
+          name: CongNoCN ${{ inputs.version || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          body: "Tải CongNoCN-portable-win64.zip, giải nén, chạy CongNoCN.exe (Windows 10/11, không cần cài đặt)."
           files: CongNoCN-portable-win64.zip
