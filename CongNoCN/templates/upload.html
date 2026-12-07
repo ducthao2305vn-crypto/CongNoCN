@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block body %}
+<h2>Nạp doanh thu từ hệ thống</h2>
+<div class="card"><form method="post" enctype="multipart/form-data" class="inline">
+<label>Loại file<select name="kind" onchange="document.getElementById('rd').style.display=this.value=='BCCS'?'':'none'"><option value="BCCS">BCCS (sheet CT_NV)</option><option value="PAYMENT">PAYMENT (gạch nợ cước)</option></select></label>
+<label>File (.xls/.xlsx)<input type="file" name="file" accept=".xls,.xlsx" required></label>
+<label id="rd">Ngày doanh thu BCCS<input type="date" name="rev_date"><span class="muted">bỏ trống nếu file xuất đúng 1 ngày</span></label>
+<button>Nạp</button></form>
+<p class="muted">BCCS: ghi đè doanh thu của ngày đã chọn. PAYMENT: ghi đè toàn bộ gạch nợ trong khoảng ngày của file (From date → To date), nên xuất lại file lũy kế cũng không bị trùng.</p></div>
+{% if result %}<div class="card"><h3>Kết quả nạp {{result.kind}} — {{result.date}}</h3>
+<p>Tổng tiền: <b>{{result.total|m}}</b> — {{ result.staff|length if result.kind=='BCCS' else result['items']|length }} dòng</p>
+<b>Kiểm tra:</b><ul>{% for c in result.checks %}<li class="{{'ok' if 'KHỚP' in c else 'bad'}}">{{c}}</li>{% endfor %}</ul>
+<a class="btn" href="/mapping/{{result.kind}}">Kiểm tra mapping nhân viên</a></div>{% endif %}
+<h3>Lịch sử nạp</h3>
+<table><tr><th>Lúc</th><th>Loại</th><th>File</th><th>Ngày</th><th class="n">Dòng</th><th class="n">Tổng</th><th>Kiểm tra</th></tr>
+{% for b in batches %}<tr><td>{{b.created_at}}</td><td>{{b.kind}}</td><td>{{b.filename}}</td><td>{{b.date_from}} → {{b.date_to}}</td><td class="n">{{b.rows}}</td><td class="n">{{b.total|m}}</td><td class="muted" style="white-space:pre-line">{{b.check_msg}}</td></tr>{% endfor %}</table>
+{% endblock %}

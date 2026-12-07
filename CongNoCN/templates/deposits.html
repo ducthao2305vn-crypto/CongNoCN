@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block body %}
+<h2>{{ 'Sửa' if edit else 'Nhập' }} tiền chi nhánh nộp</h2>
+<div class="card"><form method="post" class="inline" autocomplete="off">
+{% if edit %}<input type="hidden" name="id" value="{{edit.id}}">{% endif %}
+<label>Ngày nộp<input type="date" name="dep_date" required value="{{edit.dep_date if edit else day}}"></label>
+<label>Chi nhánh<input name="branch_code" list="brs" required autofocus value="{{edit.branch_code if edit else ''}}" placeholder="gõ mã/tên" style="width:230px"></label>
+<datalist id="brs">{% for b in branches %}<option value="{{b.code}}">{{b.name}}</option>{% endfor %}</datalist>
+<label>Số tiền<input name="amount" required inputmode="decimal" value="{{edit.amount if edit else ''}}" style="width:130px"></label>
+<label>Ngân hàng<select name="bank">{% for x in BANKS %}<option {{'selected' if x==(edit.bank if edit else bank)}}>{{x}}</option>{% endfor %}</select></label>
+<label>Dịch vụ<select name="service">{% for x in SERVICES %}<option {{'selected' if x==(edit.service if edit else service)}}>{{x}}</option>{% endfor %}</select></label>
+<label>Ghi chú<input name="note" value="{{edit.note if edit and edit.note else ''}}" style="width:260px"></label>
+<button>Lưu (Enter)</button>{% if edit %}<a class="btn g" href="/nop-tien?day={{edit.dep_date}}">Hủy</a>{% endif %}
+</form><div class="muted">Ngân hàng và dịch vụ được giữ nguyên cho lần nhập tiếp theo. Chi nhánh: gõ mã hoặc tên rồi chọn.</div></div>
+<form class="inline"><label>Xem ngày<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label></form>
+<table><tr><th>#</th><th>Ngày</th><th>Chi nhánh</th><th class="n">Số tiền</th><th>Ngân hàng</th><th>Dịch vụ</th><th>Ghi chú</th><th>Nhập lúc</th><th></th></tr>
+{% for r in rows %}<tr><td>{{r.id}}</td><td>{{r.dep_date}}</td><td>{{r.branch_code}} - {{r.bname}}</td><td class="n">{{r.amount|m}}</td><td>{{r.bank}}</td><td>{{r.service}}</td><td>{{r.note or ''}}</td><td class="muted">{{r.created_at}}</td>
+<td><a href="?edit={{r.id}}&day={{day}}">sửa</a> <form method="post" action="/nop-tien/{{r.id}}/xoa" style="display:inline" onsubmit="return confirm('Xóa dòng này?')"><button class="del">xóa</button></form></td></tr>{% endfor %}
+<tr class="tot"><td colspan="3">Tổng ngày</td><td class="n">{{ rows|sum(attribute='amount')|m }}</td><td colspan="5"></td></tr></table>
+{% endblock %}

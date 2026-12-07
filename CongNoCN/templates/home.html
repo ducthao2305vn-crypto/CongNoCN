@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% from "_summary.html" import table %}{% block body %}
+<form class="inline"><label>Ngày xem công nợ<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label></form>
+{% for u in unmapped %}<div class="flash err">Có {{u.n}} nhân viên {{u.source}} chưa mapping chi nhánh → <a href="/mapping/{{u.source}}">mapping ngay</a> (doanh thu của họ đang nằm ở dòng "Chưa mapping")</div>{% endfor %}
+<h3>Công nợ BCCS ngày {{day}} <span class="muted">— bán ngày N phải nộp trước 10h ngày N+1</span></h3>
+{{ table(bccs[0], bccs[1], 'BCCS', True, day) }}
+<h3>Công nợ PAYMENT ngày {{day}} <span class="muted">— chờ khách chuyển khoản</span></h3>
+{{ table(pay[0], pay[1], 'PAYMENT', True, day) }}
+<h3>Lần nạp dữ liệu gần nhất</h3>
+<table><tr><th>Lúc</th><th>Loại</th><th>File</th><th>Ngày</th><th class="n">Tổng</th></tr>
+{% for b in batches %}<tr><td>{{b.created_at}}</td><td>{{b.kind}}</td><td>{{b.filename}}</td><td>{{b.date_from}} → {{b.date_to}}</td><td class="n">{{b.total|m}}</td></tr>{% endfor %}</table>
+{% endblock %}

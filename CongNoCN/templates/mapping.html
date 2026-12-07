@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block body %}
+<h2>Mapping nhân viên {{source}} → chi nhánh</h2>
+{% if source=='BCCS' %}<p class="muted">File CT_NV không có chi nhánh, cần gán mỗi mã NV (cột A) cho 1 chi nhánh (danh mục lấy từ sheet TH_CN). Dùng bảng "Đối chiếu với TH_CN" bên dưới để biết đã map đúng chưa (lệch = 0 là đúng).</p>
+{% else %}<p class="muted">User gạch nợ (cột M). Tự gợi ý theo mã BCxx trong user, hoặc theo Business center nếu user chỉ gạch nợ trong 1 BC. Lưu ý: 1 user có thể gạch nợ cho khách ở nhiều BC — công nợ vẫn tính cho chi nhánh của user.</p>{% endif %}
+<div class="card"><b>Quy tắc theo tiền tố</b> <span class="muted">(NV chưa map riêng mà mã bắt đầu bằng tiền tố sẽ vào chi nhánh này)</span>
+<form method="post" class="inline"><input type="hidden" name="action" value="prefix">
+<label>Tiền tố mã NV<input name="prefix" placeholder="VD: VTL_AIN"></label>
+<label>Chi nhánh<select name="branch_code">{% for b in branches %}<option value="{{b.code}}">{{b.code}} - {{b.name}}</option>{% endfor %}</select></label><button>Thêm</button></form>
+{% for r in rules %}<form method="post" style="display:inline-block;margin:4px 8px 0 0"><input type="hidden" name="action" value="del_prefix"><input type="hidden" name="prefix" value="{{r.prefix}}">{{r.prefix}}* → {{r.branch_code}} <button class="del">x</button></form>{% endfor %}
+</div>
+{% if source=='BCCS' %}<div class="card"><b>Đối chiếu với TH_CN</b>
+<form class="inline"><label>Ngày<select name="check_day" onchange="this.form.submit()">{% for d in days %}<option {{'selected' if d==check_day}}>{{d}}</option>{% endfor %}</select></label><input type="hidden" name="only" value="{{only}}"></form>
+<table><tr><th>Chi nhánh</th><th class="n">DT theo mapping (CT_NV)</th><th class="n">TH_CN</th><th class="n">Lệch</th></tr>
+{% for c in check %}<tr><td>{{c.branch}} - {{c.name}}</td><td class="n">{{c.mapped|m}}</td><td class="n">{{c.th_cn|m}}</td><td class="n {{'bad' if c.diff|abs>0.01 else 'ok'}}">{{c.diff|m}}</td></tr>{% endfor %}</table></div>{% endif %}
+<form class="inline"><label>Hiển thị<select name="only" onchange="this.form.submit()"><option value="unmapped" {{'selected' if only=='unmapped'}}>Chưa map</option><option value="all" {{'selected' if only=='all'}}>Tất cả</option></select></label>
+<label>Tìm<input name="q" value="{{q}}"></label><button>Lọc</button></form>
+<form method="post"><table><tr><th>Mã NV</th><th>Tên</th>{% if source=='PAYMENT' %}<th>Business center trong file (KH)</th>{% endif %}<th class="n">Tổng DT</th><th>Ngày cuối</th><th>Chi nhánh</th></tr>
+{% for r in rows %}<tr><td>{{r.staff_code}}</td><td>{{r.staff_name}}</td>{% if source=='PAYMENT' %}<td class="muted">{{r.bcs or ''}}</td>{% endif %}<td class="n">{{r.total|m}}</td><td>{{r.last_dt or ''}}</td>
+<td><select name="m__{{r.staff_code}}"><option value="">-- chưa map --</option>{% for b in branches %}<option value="{{b.code}}" {{'selected' if b.code==r.branch_code}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></td></tr>{% endfor %}
+</table>{% if rows %}<button>Lưu mapping</button>{% else %}<p>Không có nhân viên nào.</p>{% endif %}</form>
+{% endblock %}

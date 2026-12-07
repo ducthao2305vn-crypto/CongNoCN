@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block body %}
+<h2>Sổ chi tiết công nợ chi nhánh</h2>
+<div class="card"><form class="inline">
+<label>Dịch vụ<select name="service">{% for x in SERVICES %}<option {{'selected' if x==service}}>{{x}}</option>{% endfor %}</select></label>
+<label>Chi nhánh<select name="branch">{% for b in brs %}<option value="{{b.code}}" {{'selected' if b.code==branch}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></label>
+<label>Từ<input type="date" name="d1" value="{{d1}}"></label><label>Đến<input type="date" name="d2" value="{{d2}}"></label>
+<button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form></div>
+{% if branch %}<table><tr><th>Ngày</th><th class="n">Doanh thu (Nợ)</th><th class="n">Nộp tiền (Có)</th><th class="n">Số dư</th></tr>
+<tr><td>Số dư đầu kỳ</td><td></td><td></td><td class="n"><b>{{opening|m}}</b></td></tr>
+{% for l in lines %}<tr><td>{{l.date}}</td><td class="n">{{l.rev|m}}</td><td class="n">{{l.dep|m}}</td><td class="n">{{l.balance|m}}</td></tr>{% endfor %}
+<tr class="tot"><td>Cộng kỳ</td><td class="n">{{lines|sum(attribute='rev')|m}}</td><td class="n">{{lines|sum(attribute='dep')|m}}</td><td class="n">{{ (lines[-1].balance if lines else opening)|m }}</td></tr></table>
+<h3>Chi tiết các lần nộp</h3><table><tr><th>Ngày</th><th class="n">Số tiền</th><th>Ngân hàng</th><th>Ghi chú</th></tr>
+{% for d in deps %}<tr><td>{{d.dep_date}}</td><td class="n">{{d.amount|m}}</td><td>{{d.bank}}</td><td>{{d.note or ''}}</td></tr>{% endfor %}</table>{% endif %}
+{% endblock %}

@@ -1,0 +1,104 @@
+"""Kết nối & khởi tạo CSDL SQLite."""
+import os
+import sqlite3
+
+DB_PATH = os.environ.get("CONGNO_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "congnocn.db"))
+
+BANKS = ["BNU", "BNCTL", "MANDIRI", "MOSAN", "BRI"]
+SERVICES = ["BCCS", "PAYMENT"]
+UNMAPPED = "__CHUA_MAP"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS branches(
+    code TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1
+);
+-- Mapping nhân viên -> chi nhánh. source = BCCS | PAYMENT
+CREATE TABLE IF NOT EXISTS staff_map(
+    source TEXT NOT NULL,
+    staff_code TEXT NOT NULL,
+    staff_name TEXT,
+    branch_code TEXT,
+    hint TEXT,
+    PRIMARY KEY(source, staff_code)
+);
+-- Quy tắc tiền tố: mã NV bắt đầu bằng prefix -> chi nhánh (dùng khi NV chưa map riêng)
+CREATE TABLE IF NOT EXISTS prefix_rules(
+    source TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    branch_code TEXT NOT NULL,
+    PRIMARY KEY(source, prefix)
+);
+CREATE TABLE IF NOT EXISTS import_batches(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    filename TEXT,
+    date_from TEXT, date_to TEXT,
+    rows INTEGER, total REAL,
+    check_msg TEXT,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS bccs_rev(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rev_date TEXT NOT NULL,
+    staff_code TEXT NOT NULL,
+    staff_name TEXT,
+    amount REAL NOT NULL,
+    batch_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS ix_bccs_date ON bccs_rev(rev_date);
+-- Tổng theo chi nhánh từ sheet TH_CN (để đối chiếu mapping)
+CREATE TABLE IF NOT EXISTS bccs_check(
+    rev_date TEXT NOT NULL,
+    branch_code TEXT NOT NULL,
+    amount REAL NOT NULL,
+    PRIMARY KEY(rev_date, branch_code)
+);
+CREATE TABLE IF NOT EXISTS payment_rev(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pay_date TEXT NOT NULL,
+    contract TEXT, subscriber TEXT, customer TEXT, address TEXT,
+    amount REAL NOT NULL,
+    invoice_no TEXT,
+    staff_code TEXT NOT NULL,
+    staff_name TEXT,
+    service TEXT,
+    bc_name TEXT,
+    batch_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS ix_pay_date ON payment_rev(pay_date);
+CREATE TABLE IF NOT EXISTS deposits(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    dep_date TEXT NOT NULL,
+    branch_code TEXT NOT NULL,
+    amount REAL NOT NULL,
+    bank TEXT NOT NULL,
+    service TEXT NOT NULL,
+    note TEXT,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_dep ON deposits(service, dep_date);
+-- Số dư đầu kỳ khi bắt đầu dùng phần mềm
+CREATE TABLE IF NOT EXISTS openings(
+    service TEXT NOT NULL,
+    branch_code TEXT NOT NULL,
+    as_of TEXT NOT NULL,
+    amount REAL NOT NULL,
+    PRIMARY KEY(service, branch_code)
+);
+"""
+
+
+def connect():
+    con = sqlite3.connect(DB_PATH)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+
+def init_db():
+    with connect() as con:
+        con.executescript(SCHEMA)
+        con.execute("INSERT OR IGNORE INTO branches(code,name,active) VALUES(?,?,0)",
+                    (UNMAPPED, "(Chưa mapping chi nhánh)"))

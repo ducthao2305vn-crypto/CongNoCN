@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% from "_summary.html" import table %}{% block body %}
+<h2>Báo cáo công nợ {{service}}</h2>
+<div class="card"><form class="inline"><input type="hidden" name="service" value="{{service}}">
+<label>Loại<select name="kind" onchange="this.form.submit()"><option value="ngay" {{'selected' if kind=='ngay'}}>Theo ngày</option><option value="thang" {{'selected' if kind=='thang'}}>Theo tháng</option><option value="ky" {{'selected' if kind=='ky'}}>Theo chu kỳ (từ-đến)</option></select></label>
+{% if kind=='ngay' %}<label>Ngày<input type="date" name="day" value="{{d1}}"></label>
+{% elif kind=='thang' %}<label>Tháng<input type="month" name="month" value="{{d1[:7]}}"></label>
+{% else %}<label>Từ ngày<input type="date" name="d1" value="{{d1}}"></label><label>Đến ngày<input type="date" name="d2" value="{{d2}}"></label>{% endif %}
+<button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form></div>
+<p class="muted">Kỳ {{d1}} → {{d2}}. Tuổi nợ tính tại cuối ngày {{d2}}, tiền nộp phân bổ cho khoản phát sinh cũ nhất trước (FIFO).
+{% if service=='BCCS' %} Hạn nộp = ngày bán + 1 (trước 10h). Nợ quá hạn = phần doanh thu đến hết ngày {{d2}} − 1 chưa được nộp đến hết ngày {{d2}}.{% else %} Payment không có hạn N+1; số dư là tiền cước đã gạch nợ chờ khách chuyển khoản.{% endif %}</p>
+{{ table(rows, tot, service, kind=='ngay', d2) }}
+{% endblock %}

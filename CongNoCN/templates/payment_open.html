@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block body %}
+<h2>Cước đã gạch nợ — chờ khách chuyển khoản</h2>
+<div class="card"><form class="inline">
+<label>Chi nhánh<select name="branch">{% for b in brs %}<option value="{{b.code}}" {{'selected' if b.code==branch}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></label>
+<label>Đến ngày<input type="date" name="asof" value="{{asof}}"></label><button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form>
+<p class="muted">Tiền chuyển khoản (dịch vụ PAYMENT) của chi nhánh được trừ dần vào các hóa đơn gạch nợ cũ nhất trước.</p></div>
+{% if branch %}<p>Tổng còn chờ: <b>{{total|m}}</b> ({{rows|length}} hóa đơn)</p>
+<table><tr><th>Ngày gạch nợ</th><th class="n">Số ngày</th><th>Hợp đồng</th><th>Mã KH</th><th>Tên KH</th><th>Địa chỉ</th><th>DV</th><th>NV gạch nợ</th><th class="n">Số tiền</th><th class="n">Còn nợ</th></tr>
+{% for r in rows %}<tr><td>{{r.pay_date}}</td><td class="n">{{r.days}}</td><td>{{r.contract}}</td><td>{{r.subscriber}}</td><td>{{r.customer}}</td><td>{{r.address}}</td><td>{{r.service}}</td><td>{{r.staff_code}}</td><td class="n">{{r.amount|m}}</td><td class="n">{{r.left|m}}</td></tr>{% endfor %}</table>{% endif %}
+{% endblock %}

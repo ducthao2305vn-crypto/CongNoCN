@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block body %}
+<h2>Danh mục chi nhánh</h2>
+<p class="muted">Chi nhánh được tự thêm từ sheet TH_CN khi nạp file BCCS. Có thể thêm/sửa tay, bỏ chọn "Dùng" để ẩn.</p>
+<div class="card"><form method="post" class="inline"><input type="hidden" name="action" value="branch">
+<label>Mã<input name="code" required></label><label>Tên<input name="name" required style="width:260px"></label>
+<label>Dùng<input type="checkbox" name="active" checked></label><button>Lưu</button></form></div>
+<table><tr><th>Mã</th><th>Tên</th><th>Dùng</th></tr>{% for r in rows %}<tr><td>{{r.code}}</td><td>{{r.name}}</td><td>{{'✓' if r.active}}</td></tr>{% endfor %}</table>
+<h2>Số dư công nợ đầu kỳ (khi bắt đầu dùng phần mềm)</h2>
+<div class="card"><form method="post" class="inline"><input type="hidden" name="action" value="opening">
+<label>Dịch vụ<select name="service">{% for x in SERVICES %}<option>{{x}}</option>{% endfor %}</select></label>
+<label>Chi nhánh<select name="branch_code">{% for b in branches %}<option value="{{b.code}}">{{b.code}} - {{b.name}}</option>{% endfor %}</select></label>
+<label>Tính đến ngày<input type="date" name="as_of" value="{{today}}"></label><label>Số dư (để trống = xóa)<input name="amount"></label><button>Lưu</button></form>
+<p class="muted">Số dư đầu kỳ được coi là đã đến hạn. Không nạp doanh thu/nộp tiền trước ngày này để tránh tính trùng.</p></div>
+<table><tr><th>Dịch vụ</th><th>Chi nhánh</th><th>Ngày</th><th class="n">Số dư</th></tr>{% for o in ops %}<tr><td>{{o.service}}</td><td>{{o.branch_code}} - {{o.name}}</td><td>{{o.as_of}}</td><td class="n">{{o.amount|m}}</td></tr>{% endfor %}</table>
+{% endblock %}

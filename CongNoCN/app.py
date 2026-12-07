@@ -1,0 +1,312 @@
+"""Phần mềm theo dõi công nợ chi nhánh (BCCS & PAYMENT) - Flask + SQLite.
+
+Chạy:  python app.py   rồi mở http://127.0.0.1:5000
+"""
+import calendar
+import io
+import os
+import tempfile
+from datetime import date, timedelta
+
+from flask import Flask, flash, redirect, render_template, request, send_file, url_for
+
+import db
+import importers
+import ledger
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("CONGNO_SECRET", "congno-local")
+
+
+@app.template_filter("m")
+def money(v):
+    if v is None:
+        return ""
+    if abs(v) < 0.005:
+        return "-"
+    return f"{v:,.2f}"
+
+
+@app.context_processor
+def globals_():
+    return {"BANKS": db.BANKS, "SERVICES": db.SERVICES, "AGING": [b[0] for b in ledger.AGING_BUCKETS],
+            "UNMAPPED": db.UNMAPPED}
+
+
+def today():
+    return date.today().isoformat()
+
+
+def active_branches(con):
+    return con.execute("SELECT * FROM branches WHERE active=1 ORDER BY code").fetchall()
+
+
+# ------------------------------------------------------------------ Tổng quan
+@app.route("/")
+def home():
+    day = request.args.get("day") or (date.today() - timedelta(days=1)).isoformat()
+    with db.connect() as con:
+        bccs = ledger.daily(con, "BCCS", day)
+        pay = ledger.daily(con, "PAYMENT", day)
+        unmapped = con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE branch_code IS NULL OR branch_code='' "
+                               "GROUP BY source").fetchall()
+        batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
+    return render_template("home.html", day=day, bccs=bccs, pay=pay, unmapped=unmapped, batches=batches)
+
+
+# ------------------------------------------------------------------ Nhập tiền
+@app.route("/nop-tien", methods=["GET", "POST"])
+def deposits():
+    with db.connect() as con:
+        if request.method == "POST":
+            f = request.form
+            try:
+                amount = float(f["amount"].replace(",", ""))
+            except ValueError:
+                flash("Số tiền không hợp lệ", "err")
+                return redirect(url_for("deposits", day=f.get("dep_date")))
+            if not con.execute("SELECT 1 FROM branches WHERE code=?", (f["branch_code"],)).fetchone():
+                flash(f"Không có chi nhánh mã '{f['branch_code']}'", "err")
+                return redirect(url_for("deposits", day=f.get("dep_date")))
+            vals = (f["dep_date"], f["branch_code"], amount, f["bank"], f["service"], f.get("note", "").strip())
+            if f.get("id"):
+                con.execute("UPDATE deposits SET dep_date=?,branch_code=?,amount=?,bank=?,service=?,note=? WHERE id=?",
+                            vals + (f["id"],))
+                flash("Đã sửa", "ok")
+            else:
+                con.execute("INSERT INTO deposits(dep_date,branch_code,amount,bank,service,note) VALUES(?,?,?,?,?,?)",
+                            vals)
+                flash(f"Đã lưu {amount:,.2f} - {f['branch_code']} - {f['service']}", "ok")
+            # giữ lại ngân hàng / dịch vụ / ngày cho lần nhập tiếp theo
+            return redirect(url_for("deposits", day=f["dep_date"], bank=f["bank"], service=f["service"]))
+        day = request.args.get("day") or today()
+        edit = None
+        if request.args.get("edit"):
+            edit = con.execute("SELECT * FROM deposits WHERE id=?", (request.args["edit"],)).fetchone()
+        rows = con.execute("SELECT d.*, b.name bname FROM deposits d LEFT JOIN branches b ON b.code=d.branch_code "
+                           "WHERE dep_date=? ORDER BY id DESC", (day,)).fetchall()
+        return render_template("deposits.html", day=day, rows=rows, edit=edit, branches=active_branches(con),
+                               bank=request.args.get("bank", db.BANKS[0]),
+                               service=request.args.get("service", "BCCS"))
+
+
+@app.post("/nop-tien/<int:i>/xoa")
+def deposit_delete(i):
+    with db.connect() as con:
+        r = con.execute("SELECT dep_date FROM deposits WHERE id=?", (i,)).fetchone()
+        con.execute("DELETE FROM deposits WHERE id=?", (i,))
+    flash("Đã xóa", "ok")
+    return redirect(url_for("deposits", day=r["dep_date"] if r else today()))
+
+
+# ------------------------------------------------------------------ Nạp doanh thu
+@app.route("/nap-doanh-thu", methods=["GET", "POST"])
+def upload():
+    result = None
+    if request.method == "POST":
+        fs = request.files.get("file")
+        kind = request.form["kind"]
+        if not fs or not fs.filename:
+            flash("Chưa chọn file", "err")
+            return redirect(url_for("upload"))
+        suffix = os.path.splitext(fs.filename)[1].lower()
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            fs.save(tmp.name)
+            path = tmp.name
+        try:
+            with db.connect() as con:
+                if kind == "BCCS":
+                    rev_date = request.form.get("rev_date")
+                    if not rev_date:
+                        p = importers.parse_bccs(path)
+                        if p["from"] != p["to"]:
+                            flash(f"File BCCS có khoảng ngày {p['from']} → {p['to']}. Hãy chọn 'Ngày doanh thu' để ghi nhận.", "err")
+                            return redirect(url_for("upload"))
+                        rev_date = p["to"]
+                    p = importers.import_bccs(con, path, fs.filename, rev_date)
+                    result = {"kind": "BCCS", "date": rev_date, **p}
+                else:
+                    p = importers.import_payment(con, path, fs.filename)
+                    result = {"kind": "PAYMENT", "date": f"{p['from']} → {p['to']}", **p}
+        except Exception as e:  # noqa: BLE001
+            flash(f"Lỗi đọc file: {e}", "err")
+            return redirect(url_for("upload"))
+        finally:
+            os.unlink(path)
+    with db.connect() as con:
+        batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 30").fetchall()
+    return render_template("upload.html", result=result, batches=batches)
+
+
+# ------------------------------------------------------------------ Mapping
+@app.route("/mapping/<source>", methods=["GET", "POST"])
+def mapping(source):
+    source = source.upper()
+    with db.connect() as con:
+        if request.method == "POST":
+            if request.form.get("action") == "prefix":
+                pre, br = request.form["prefix"].strip(), request.form["branch_code"]
+                if pre and br:
+                    con.execute("INSERT OR REPLACE INTO prefix_rules VALUES(?,?,?)", (source, pre, br))
+            elif request.form.get("action") == "del_prefix":
+                con.execute("DELETE FROM prefix_rules WHERE source=? AND prefix=?", (source, request.form["prefix"]))
+            else:
+                for k, v in request.form.items():
+                    if k.startswith("m__"):
+                        con.execute("UPDATE staff_map SET branch_code=? WHERE source=? AND staff_code=?",
+                                    (v or None, source, k[3:]))
+            flash("Đã lưu mapping", "ok")
+            return redirect(request.full_path)
+        only = request.args.get("only", "unmapped")
+        q = request.args.get("q", "").strip()
+        tbl, col = ("bccs_rev", "rev_date") if source == "BCCS" else ("payment_rev", "pay_date")
+        sql = (f"SELECT sm.*, (SELECT SUM(amount) FROM {tbl} t WHERE t.staff_code=sm.staff_code) total, "
+               f"(SELECT MAX({col}) FROM {tbl} t WHERE t.staff_code=sm.staff_code) last_dt" +
+               (", (SELECT GROUP_CONCAT(DISTINCT bc_name) FROM payment_rev t WHERE t.staff_code=sm.staff_code) bcs"
+                if source == "PAYMENT" else "") + " "
+               "FROM staff_map sm WHERE source=?")
+        args = [source]
+        if only == "unmapped":
+            sql += " AND (branch_code IS NULL OR branch_code='')"
+        if q:
+            sql += " AND (staff_code LIKE ? OR staff_name LIKE ?)"
+            args += [f"%{q}%", f"%{q}%"]
+        rows = con.execute(sql + " ORDER BY staff_code", args).fetchall()
+        rules = con.execute("SELECT * FROM prefix_rules WHERE source=? ORDER BY prefix", (source,)).fetchall()
+        check, check_day = [], None
+        if source == "BCCS":
+            days = [r[0] for r in con.execute("SELECT DISTINCT rev_date FROM bccs_check ORDER BY 1 DESC LIMIT 60")]
+            check_day = request.args.get("check_day") or (days[0] if days else None)
+            if check_day:
+                check = ledger.mapping_check(con, check_day)
+        else:
+            days = []
+        return render_template("mapping.html", source=source, rows=rows, rules=rules, only=only, q=q,
+                               branches=active_branches(con), check=check, check_day=check_day, days=days)
+
+
+# ------------------------------------------------------------------ Chi nhánh & số dư đầu
+@app.route("/chi-nhanh", methods=["GET", "POST"])
+def branches():
+    with db.connect() as con:
+        if request.method == "POST":
+            f = request.form
+            if f.get("action") == "branch":
+                con.execute("INSERT INTO branches(code,name,active) VALUES(?,?,?) ON CONFLICT(code) DO UPDATE "
+                            "SET name=excluded.name, active=excluded.active",
+                            (f["code"].strip(), f["name"].strip(), 1 if f.get("active") else 0))
+            elif f.get("action") == "opening":
+                if f.get("amount", "").strip():
+                    con.execute("INSERT OR REPLACE INTO openings VALUES(?,?,?,?)",
+                                (f["service"], f["branch_code"], f["as_of"], float(f["amount"].replace(",", ""))))
+                else:
+                    con.execute("DELETE FROM openings WHERE service=? AND branch_code=?",
+                                (f["service"], f["branch_code"]))
+            flash("Đã lưu", "ok")
+            return redirect(url_for("branches"))
+        rows = con.execute("SELECT * FROM branches ORDER BY active DESC, code").fetchall()
+        ops = con.execute("SELECT o.*, b.name FROM openings o LEFT JOIN branches b ON b.code=o.branch_code "
+                          "ORDER BY service, branch_code").fetchall()
+        return render_template("branches.html", rows=rows, ops=ops, branches=active_branches(con), today=today())
+
+
+# ------------------------------------------------------------------ Báo cáo
+def period_from_args(a):
+    kind = a.get("kind", "ngay")
+    if kind == "thang":
+        m = a.get("month") or date.today().strftime("%Y-%m")
+        y, mo = map(int, m.split("-"))
+        return kind, f"{m}-01", f"{m}-{calendar.monthrange(y, mo)[1]:02d}"
+    if kind == "ky":
+        return kind, a.get("d1") or date.today().replace(day=1).isoformat(), a.get("d2") or today()
+    day = a.get("day") or (date.today() - timedelta(days=1)).isoformat()
+    return kind, day, day
+
+
+@app.route("/bao-cao")
+def report():
+    service = request.args.get("service", "BCCS")
+    kind, d1, d2 = period_from_args(request.args)
+    with db.connect() as con:
+        rows, tot = ledger.summary(con, service, d1, d2)
+    if request.args.get("xlsx"):
+        head = ["Mã CN", "Chi nhánh", "Dư nợ đầu kỳ", "Doanh thu", "Đã nộp", "Dư nợ cuối kỳ"]
+        if service == "BCCS":
+            head.append("Nợ quá hạn")
+        head += [b[0] for b in ledger.AGING_BUCKETS] + ["Ngày nợ cũ nhất", "Số ngày"]
+        data = []
+        for r in rows + [dict(tot, branch="", name="TỔNG CỘNG", oldest="", oldest_days="")]:
+            line = [r["branch"], r["name"], r["opening"], r["rev"], r["dep"], r["closing"]]
+            if service == "BCCS":
+                line.append(r["overdue"])
+            data.append(line + list(r["aging"]) + [r["oldest"], r["oldest_days"]])
+        return xlsx(f"CongNo_{service}_{d1}_{d2}.xlsx", f"CÔNG NỢ {service} TỪ {d1} ĐẾN {d2}", head, data)
+    return render_template("report.html", service=service, kind=kind, d1=d1, d2=d2, rows=rows, tot=tot,
+                           args=request.args)
+
+
+@app.route("/so-chi-tiet")
+def ledger_view():
+    service = request.args.get("service", "BCCS")
+    branch = request.args.get("branch", "")
+    d1 = request.args.get("d1") or date.today().replace(day=1).isoformat()
+    d2 = request.args.get("d2") or today()
+    with db.connect() as con:
+        brs = con.execute("SELECT * FROM branches ORDER BY active DESC, code").fetchall()
+        opening, lines, deps = ledger.statement(con, service, branch, d1, d2) if branch else (0, [], [])
+    if request.args.get("xlsx") and branch:
+        data = [["", "Số dư đầu kỳ", "", opening]] + [[l["date"], l["rev"], l["dep"], l["balance"]] for l in lines]
+        return xlsx(f"SoChiTiet_{service}_{branch}_{d1}_{d2}.xlsx",
+                    f"SỔ CHI TIẾT CÔNG NỢ {service} - {branch} - {d1} → {d2}",
+                    ["Ngày", "Doanh thu (Nợ)", "Nộp tiền (Có)", "Số dư"], data)
+    return render_template("statement.html", service=service, branch=branch, d1=d1, d2=d2, brs=brs,
+                           opening=opening, lines=lines, deps=deps)
+
+
+@app.route("/cuoc-ton")
+def payment_open():
+    branch = request.args.get("branch", "")
+    asof = request.args.get("asof") or today()
+    with db.connect() as con:
+        brs = con.execute("SELECT * FROM branches ORDER BY active DESC, code").fetchall()
+        rows = ledger.payment_outstanding(con, branch, asof) if branch else []
+    if request.args.get("xlsx") and branch:
+        data = [[r["pay_date"], r["days"], r["contract"], r["subscriber"], r["customer"], r["address"],
+                 r["service"], r["staff_code"], r["invoice_no"], r["amount"], r["left"]] for r in rows]
+        return xlsx(f"CuocChoChuyenKhoan_{branch}_{asof}.xlsx", f"CƯỚC CHỜ KHÁCH CHUYỂN KHOẢN - {branch} - {asof}",
+                    ["Ngày gạch nợ", "Số ngày", "Hợp đồng", "Mã KH", "Tên KH", "Địa chỉ", "Dịch vụ",
+                     "NV gạch nợ", "Số HĐ", "Số tiền", "Còn nợ"], data)
+    return render_template("payment_open.html", branch=branch, asof=asof, brs=brs, rows=rows,
+                           total=sum(r["left"] for r in rows))
+
+
+def xlsx(fname, title, head, data):
+    import openpyxl
+    from openpyxl.styles import Font
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append([title])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append([])
+    ws.append(head)
+    for c in ws[3]:
+        c.font = Font(bold=True)
+    for r in data:
+        ws.append(r)
+    for row in ws.iter_rows(min_row=4):
+        for c in row:
+            if isinstance(c.value, float):
+                c.number_format = "#,##0.00"
+    for i, _ in enumerate(head, 1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = 16
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=fname,
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+db.init_db()
+
+if __name__ == "__main__":
+    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", 5000)), debug=False)
