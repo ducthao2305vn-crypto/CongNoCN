@@ -3,6 +3,9 @@
 Chạy:  python app.py   rồi mở http://127.0.0.1:5000
 """
 import calendar
+import sys
+import threading
+import webbrowser
 import io
 import os
 import tempfile
@@ -14,7 +17,8 @@ import db
 import importers
 import ledger
 
-app = Flask(__name__)
+BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+app = Flask(__name__, template_folder=os.path.join(BASE, "templates"))
 app.secret_key = os.environ.get("CONGNO_SECRET", "congno-local")
 
 
@@ -309,4 +313,9 @@ def xlsx(fname, title, head, data):
 db.init_db()
 
 if __name__ == "__main__":
-    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", 5000)), debug=False)
+    port = int(os.environ.get("PORT", 5000))
+    if not os.environ.get("NO_BROWSER"):
+        threading.Timer(1.5, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
+    print(f"CongNoCN dang chay: http://127.0.0.1:{port}  (dong cua so nay de tat)")
+    print(f"Du lieu: {db.DB_PATH}")
+    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=port, debug=False)

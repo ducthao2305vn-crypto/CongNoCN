@@ -2,7 +2,11 @@
 import os
 import sqlite3
 
-DB_PATH = os.environ.get("CONGNO_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "congnocn.db"))
+import sys
+
+# Bản portable (exe): lưu dữ liệu cạnh file exe; bản chạy python: cạnh mã nguồn
+_HERE = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.environ.get("CONGNO_DB", os.path.join(_HERE, "congnocn.db"))
 
 BANKS = ["BNU", "BNCTL", "MANDIRI", "MOSAN", "BRI"]
 SERVICES = ["BCCS", "PAYMENT"]
