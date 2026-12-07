@@ -1,0 +1,18 @@
+{% macro tree_table(tree, grand, service) %}
+<div style="margin-top:10px">
+{% if service in ('ALL','BCCS') %}<label><input type="checkbox" id="sh_BCCS" onchange="tg()"> Hiện đối tượng BCCS</label>&nbsp;&nbsp;{% endif %}
+{% if service in ('ALL','PAYMENT') %}<label><input type="checkbox" id="sh_PAYMENT" onchange="tg()"> Hiện đối tượng Payment</label>{% endif %}
+<span class="muted">&nbsp;· bấm vào 1 dòng ERP để mở/đóng riêng dòng đó</span></div>
+<style>tr.erp td{font-weight:bold;background:#f1f5f9;cursor:pointer} tr.ch{display:none} tr.ch.show{display:table-row} tr.ch td:first-child{padding-left:28px}
+.tag{font-size:11px;padding:1px 5px;border-radius:3px;color:#fff}.tag.BCCS{background:#1f6fb2}.tag.PAYMENT{background:#8e44ad}</style>
+<table><tr><th>Đối tượng</th><th>Tên</th><th class="n">Dư nợ đầu kỳ</th><th class="n">PS Nợ (DT)</th><th class="n">PS Có (Nộp)</th><th class="n">Dư nợ cuối kỳ</th><th class="n">Quá hạn (BCCS)</th></tr>
+{% for n in tree %}<tr class="erp {{'bad' if n.erp.startswith('(')}}" onclick="op({{loop.index}})"><td>▸ {{n.erp}}</td><td>{{n.name}}</td><td class="n">{{n.opening|m}}</td><td class="n">{{n.rev|m}}</td><td class="n">{{n.dep|m}}</td><td class="n">{{n.closing|m}}</td><td class="n">{{n.overdue|m}}</td></tr>
+{% for c in n.children %}<tr class="ch s_{{c.service}}"><td><span class="tag {{c.service}}">{{c.service}}</span> {{c.branch}}</td><td>{{c.name}}</td><td class="n">{{c.opening|m}}</td><td class="n">{{c.rev|m}}</td><td class="n">{{c.dep|m}}</td><td class="n">{{c.closing|m}}</td><td class="n">{{c.overdue|m}}</td></tr>{% endfor %}{% endfor %}
+<tr class="tot"><td colspan="2">TỔNG CỘNG</td><td class="n">{{grand.opening|m}}</td><td class="n">{{grand.rev|m}}</td><td class="n">{{grand.dep|m}}</td><td class="n">{{grand.closing|m}}</td><td class="n">{{grand.overdue|m}}</td></tr></table>
+<script>
+var open_={};
+function tg(){document.querySelectorAll('tr.ch').forEach(function(r){var s=r.classList.contains('s_BCCS')?'BCCS':'PAYMENT';var cb=document.getElementById('sh_'+s);var g=r.dataset.parent;r.classList.toggle('show',(cb&&cb.checked)||!!open_[g]);});}
+function op(i){open_[i]=!open_[i];tg();}
+document.querySelectorAll('tr.erp').forEach(function(e,i){var n=e.nextElementSibling;while(n&&n.classList.contains('ch')){n.dataset.parent=i+1;n=n.nextElementSibling;}});
+</script>
+{% endmacro %}

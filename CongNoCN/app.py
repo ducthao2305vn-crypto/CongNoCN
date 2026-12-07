@@ -55,7 +55,9 @@ def home():
         unmapped = con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE (branch_code IS NULL OR branch_code='') AND source='PAYMENT' "
                                "GROUP BY source").fetchall()
         batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
-    return render_template("home.html", day=day, bccs=bccs, pay=pay, unmapped=unmapped, batches=batches)
+        tree, grand = ledger.erp_tree(con, db.SERVICES, day, day)
+    return render_template("home.html", day=day, bccs=bccs, pay=pay, unmapped=unmapped, batches=batches,
+                           tree=tree, grand=grand)
 
 
 # ------------------------------------------------------------------ Nhập tiền

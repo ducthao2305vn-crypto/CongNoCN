@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_summary.html" import table %}{% block body %}
+{% extends "base.html" %}{% from "_summary.html" import table with context %}{% block body %}
 <h2>Báo cáo công nợ {{service}}</h2>
 <div class="card"><form class="inline"><input type="hidden" name="service" value="{{service}}">
 <label>Loại<select name="kind" onchange="this.form.submit()"><option value="ngay" {{'selected' if kind=='ngay'}}>Theo ngày</option><option value="thang" {{'selected' if kind=='thang'}}>Theo tháng</option><option value="ky" {{'selected' if kind=='ky'}}>Theo chu kỳ (từ-đến)</option></select></label>

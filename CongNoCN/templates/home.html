@@ -1,10 +1,27 @@
-{% extends "base.html" %}{% from "_summary.html" import table %}{% block body %}
+{% extends "base.html" %}{% from "_summary.html" import table with context %}{% from "_tree.html" import tree_table with context %}{% block body %}
 <form class="inline"><label>Ngày xem công nợ<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label></form>
-{% for u in unmapped %}<div class="flash err">Có {{u.n}} nhân viên {{u.source}} chưa mapping chi nhánh → <a href="/mapping/{{u.source}}">mapping ngay</a> (doanh thu của họ đang nằm ở dòng "Chưa mapping")</div>{% endfor %}
-<h3>Công nợ BCCS ngày {{day}} <span class="muted">— bán ngày N phải nộp trước 10h ngày N+1</span></h3>
-{{ table(bccs[0], bccs[1], 'BCCS', True, day) }}
-<h3>Công nợ PAYMENT ngày {{day}} <span class="muted">— chờ khách chuyển khoản</span></h3>
-{{ table(pay[0], pay[1], 'PAYMENT', True, day) }}
+{% for u in unmapped %}<div class="flash err">Có {{u.n}} user {{u.source}} chưa mapping chi nhánh → <a href="/mapping/{{u.source}}">mapping ngay</a></div>{% endfor %}
+<style>.kpi{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.kpi .card{min-width:200px;margin:0}.kpi b{font-size:20px;display:block}
+.tabs{display:flex;gap:4px;border-bottom:2px solid #1f3b57;margin-top:8px}.tabs a{padding:8px 14px;background:#dfe6ee;color:#1f3b57;text-decoration:none;border-radius:4px 4px 0 0;cursor:pointer}.tabs a.on{background:#1f3b57;color:#fff}
+.pane{display:none;padding-top:10px}.pane.on{display:block}</style>
+<div class="kpi">
+<div class="card">BCCS – dư nợ cuối ngày<b>{{bccs[1].closing|m}}</b><span class="muted">DT {{bccs[1].rev|m}} · nộp {{bccs[1].dep|m}}</span></div>
+<div class="card">BCCS – quá hạn (sau 10h N+1)<b class="{{'bad' if bccs[1].overdue>0.005}}">{{bccs[1].overdue|m}}</b></div>
+<div class="card">Payment – chờ khách chuyển khoản<b>{{pay[1].closing|m}}</b><span class="muted">gạch nợ {{pay[1].rev|m}} · CK {{pay[1].dep|m}}</span></div>
+<div class="card">Tổng công nợ<b>{{(bccs[1].closing+pay[1].closing)|m}}</b></div>
+</div>
+<div class="tabs"><a data-t="erp">Theo đối tượng ERP</a><a data-t="bccs">Chi tiết BCCS</a><a data-t="pay">Chi tiết Payment</a></div>
+<div class="pane" id="p_erp">{{ tree_table(tree, grand, 'ALL') }}</div>
+<div class="pane" id="p_bccs"><h3>Công nợ BCCS ngày {{day}} <span class="muted">— bán ngày N phải nộp trước 10h ngày N+1</span></h3>
+<label><input type="checkbox" onchange="document.querySelectorAll('#p_bccs table.sum').forEach(t=>t.classList.toggle('noag',!this.checked))"> Hiện tuổi nợ</label>
+{{ table(bccs[0], bccs[1], 'BCCS', True, day, False) }}</div>
+<div class="pane" id="p_pay"><h3>Công nợ PAYMENT ngày {{day}} <span class="muted">— chờ khách chuyển khoản · bấm "KH" để xem từng khách hàng</span></h3>
+<label><input type="checkbox" onchange="document.querySelectorAll('#p_pay table.sum').forEach(t=>t.classList.toggle('noag',!this.checked))"> Hiện tuổi nợ</label>
+{{ table(pay[0], pay[1], 'PAYMENT', True, day, False) }}</div>
+<script>
+function tab(t){document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t==t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id=='p_'+t));localStorage.setItem('cn_tab',t);}
+document.querySelectorAll('.tabs a').forEach(a=>a.onclick=()=>tab(a.dataset.t));tab(localStorage.getItem('cn_tab')||'erp');
+</script>
 <h3>Lần nạp dữ liệu gần nhất</h3>
 <table><tr><th>Lúc</th><th>Loại</th><th>File</th><th>Ngày</th><th class="n">Tổng</th></tr>
 {% for b in batches %}<tr><td>{{b.created_at}}</td><td>{{b.kind}}</td><td>{{b.filename}}</td><td>{{b.date_from}} → {{b.date_to}}</td><td class="n">{{b.total|m}}</td></tr>{% endfor %}</table>
