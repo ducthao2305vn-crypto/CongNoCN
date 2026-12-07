@@ -40,7 +40,6 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item CongNoCN/dist/CongNoCN-Portable.exe out/CongNoCN-Portable-${{ env.VER }}.exe
-          Copy-Item CongNoCN/out/*.exe out/
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: out/*.exe }
 
