@@ -298,23 +298,96 @@ def erp():
 
 @app.route("/bao-cao-erp")
 def report_erp():
-    service = request.args.get("service", "BCCS")
+    service = request.args.get("service", "ALL")
+    services = db.SERVICES if service == "ALL" else [service]
     kind, d1, d2 = period_from_args(request.args)
     with db.connect() as con:
-        rows, tot = ledger.summary_erp(con, service, d1, d2)
+        tree, grand = ledger.erp_tree(con, services, d1, d2)
     if request.args.get("xlsx"):
-        head = ["Mã đối tượng ERP", "Tên đối tượng ERP", "Chi nhánh (phần mềm)", "Dư nợ đầu kỳ",
-                "Phát sinh Nợ (Doanh thu)", "Phát sinh Có (Đã nộp)", "Dư nợ cuối kỳ"]
-        if service == "BCCS":
-            head.append("Nợ quá hạn")
-        data = []
-        for r in rows + [dict(tot, erp="", name="TỔNG CỘNG", branches=[])]:
-            line = [r["erp"], r["name"], ", ".join(r["branches"]), r["opening"], r["rev"], r["dep"], r["closing"]]
-            if service == "BCCS":
-                line.append(r["overdue"])
-            data.append(line)
-        return xlsx(f"CongNo_ERP_{service}_{d1}_{d2}.xlsx", f"CÔNG NỢ {service} THEO ĐỐI TƯỢNG ERP {d1} → {d2}", head, data)
-    return render_template("report_erp.html", service=service, kind=kind, d1=d1, d2=d2, rows=rows, tot=tot)
+        return erp_tree_xlsx(tree, grand, service, d1, d2)
+    return render_template("report_erp.html", service=service, kind=kind, d1=d1, d2=d2, tree=tree, grand=grand)
+
+
+def erp_tree_xlsx(tree, grand, service, d1, d2):
+    """Xuất Excel dạng cây: dòng ERP in đậm, dòng chi nhánh được nhóm (bấm dấu +/- bên trái để mở/đóng)."""
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append([f"CÔNG NỢ THEO ĐỐI TƯỢNG ERP ({service}) {d1} → {d2}"])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append([])
+    ws.append(["Mã ERP / Chi nhánh", "Tên", "Dịch vụ", "Dư nợ đầu kỳ", "PS Nợ (Doanh thu)", "PS Có (Đã nộp)",
+               "Dư nợ cuối kỳ", "Nợ quá hạn (BCCS)"])
+    for c in ws[3]:
+        c.font = Font(bold=True)
+    fill = PatternFill("solid", fgColor="E8EEF4")
+    ks = ("opening", "rev", "dep", "closing", "overdue")
+    for n in tree:
+        ws.append([n["erp"], n["name"], "Tổng"] + [n[k] for k in ks])
+        for c in ws[ws.max_row]:
+            c.font = Font(bold=True)
+            c.fill = fill
+        for ch in n["children"]:
+            ws.append(["    " + ch["branch"], ch["name"], ch["service"]] + [ch[k] for k in ks])
+            ws.row_dimensions[ws.max_row].outline_level = 1
+            ws.row_dimensions[ws.max_row].hidden = True
+    ws.append(["TỔNG CỘNG", "", ""] + [grand[k] for k in ks])
+    for c in ws[ws.max_row]:
+        c.font = Font(bold=True)
+    ws.sheet_properties.outlinePr.summaryBelow = False
+    for row in ws.iter_rows(min_row=4):
+        for c in row:
+            if isinstance(c.value, float):
+                c.number_format = "#,##0.00"
+    for col, w in zip("ABCDEFGH", (22, 34, 10, 16, 18, 16, 16, 16)):
+        ws.column_dimensions[col].width = w
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=f"CongNo_ERP_{service}_{d1}_{d2}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+# ------------------------------------------------------------------ Số dư đầu kỳ từ Excel
+@app.post("/chi-nhanh/nap-so-du")
+def import_openings():
+    fs = request.files.get("file")
+    if not fs or not fs.filename:
+        flash("Chưa chọn file", "err")
+        return redirect(url_for("branches"))
+    with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(fs.filename)[1].lower()) as t:
+        fs.save(t.name)
+        path = t.name
+    try:
+        with db.connect() as con:
+            ok, errs = importers.import_openings(con, path)
+    except Exception as e:  # noqa: BLE001
+        flash(f"Lỗi đọc file: {e}", "err")
+        return redirect(url_for("branches"))
+    finally:
+        os.unlink(path)
+    flash(f"Đã nạp {ok} dòng số dư đầu kỳ.", "ok")
+    for e in errs[:30]:
+        flash(e, "err")
+    return redirect(url_for("branches"))
+
+
+@app.get("/chi-nhanh/mau-so-du")
+def openings_template():
+    """File mẫu số dư đầu kỳ, điền sẵn mọi chi nhánh x dịch vụ."""
+    with db.connect() as con:
+        brs = con.execute("SELECT b.code, b.name, b.erp_code FROM branches b WHERE active=1 AND code<>? ORDER BY code",
+                          (db.UNMAPPED,)).fetchall()
+        cur = {(o["service"], o["branch_code"]): o for o in con.execute("SELECT * FROM openings")}
+    data = []
+    for svc in db.SERVICES:
+        for b in brs:
+            o = cur.get((svc, b["code"]))
+            data.append([svc, b["code"], b["name"], b["erp_code"] or "", o["as_of"] if o else "",
+                         o["amount"] if o else None])
+    return xlsx("Mau_SoDuDauKy.xlsx", "SỐ DƯ CÔNG NỢ ĐẦU KỲ (điền cột Ngày yyyy-mm-dd hoặc dd/mm/yyyy và Số dư; dòng trống số dư được bỏ qua)",
+                ["Dịch vụ", "Mã chi nhánh", "Tên chi nhánh", "Mã ERP", "Ngày chốt", "Số dư"], data)
 
 
 # ------------------------------------------------------------------ Báo cáo

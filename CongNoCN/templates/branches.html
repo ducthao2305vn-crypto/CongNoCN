@@ -10,6 +10,9 @@
 <label>Dịch vụ<select name="service">{% for x in SERVICES %}<option>{{x}}</option>{% endfor %}</select></label>
 <label>Chi nhánh<select name="branch_code">{% for b in branches %}<option value="{{b.code}}">{{b.code}} - {{b.name}}</option>{% endfor %}</select></label>
 <label>Tính đến ngày<input type="date" name="as_of" value="{{today}}"></label><label>Số dư (để trống = xóa)<input name="amount"></label><button>Lưu</button></form>
+<form method="post" action="/chi-nhanh/nap-so-du" enctype="multipart/form-data" class="inline" style="margin-top:10px">
+<label>Nạp từ Excel (cột: Dịch vụ, Mã chi nhánh hoặc Mã ERP, Ngày chốt, Số dư)<input type="file" name="file" accept=".xls,.xlsx" required></label>
+<button>Nạp số dư</button><a class="btn g" href="/chi-nhanh/mau-so-du">Tải file mẫu</a></form>
 <p class="muted">Số dư đầu kỳ được coi là đã đến hạn. Không nạp doanh thu/nộp tiền trước ngày này để tránh tính trùng.</p></div>
 <table><tr><th>Dịch vụ</th><th>Chi nhánh</th><th>Ngày</th><th class="n">Số dư</th></tr>{% for o in ops %}<tr><td>{{o.service}}</td><td>{{o.branch_code}} - {{o.name}}</td><td>{{o.as_of}}</td><td class="n">{{o.amount|m}}</td></tr>{% endfor %}</table>
 {% endblock %}

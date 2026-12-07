@@ -255,3 +255,83 @@ def auto_map_erp(con):
             con.execute("UPDATE branches SET erp_code=? WHERE code=?", (cand, b["code"]))
             n += 1
     return n
+
+
+# ---------------------------------------------------------------- Số dư đầu kỳ
+def _to_date(v):
+    if isinstance(v, datetime):
+        return v.strftime("%Y-%m-%d")
+    if isinstance(v, float):                 # số ngày kiểu Excel (file .xls)
+        import xlrd
+        return xlrd.xldate.xldate_as_datetime(v, 0).strftime("%Y-%m-%d")
+    s = str(v).strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    raise ValueError(f"ngày không hợp lệ '{s}'")
+
+
+def import_openings(con, path):
+    """Nạp số dư đầu kỳ. Nhận dạng cột theo tiêu đề: Dịch vụ | Mã chi nhánh (hoặc Mã ERP) | Ngày | Số dư.
+
+    Mã có thể là mã chi nhánh, hoặc mã ERP nếu ERP đó chỉ gắn với đúng 1 chi nhánh.
+    """
+    rows = next(iter(read_workbook(path).values()))
+    hdr_i, cols = None, {}
+    for idx, row in enumerate(rows[:10]):
+        names = [str(c).strip().lower() for c in row]
+        if any("dịch vụ" in n or n == "service" for n in names):
+            hdr_i = idx
+            for j, n in enumerate(names):
+                if "dịch vụ" in n or n == "service":
+                    cols["svc"] = j
+                elif "mã chi nhánh" in n or n in ("branch", "mã cn"):
+                    cols["br"] = j
+                elif "mã erp" in n or n == "erp":
+                    cols["erp"] = j
+                elif "ngày" in n or n == "date":
+                    cols["date"] = j
+                elif "số dư" in n or n == "amount":
+                    cols["amt"] = j
+            break
+    if hdr_i is None or "svc" not in cols or "amt" not in cols or "date" not in cols or not ({"br", "erp"} & set(cols)):
+        raise ValueError("Không thấy tiêu đề cột: Dịch vụ, Mã chi nhánh (hoặc Mã ERP), Ngày chốt, Số dư")
+    branches = {r["code"].upper(): r["code"] for r in con.execute("SELECT code FROM branches")}
+    by_erp = {}
+    for r in con.execute("SELECT code, erp_code FROM branches WHERE erp_code IS NOT NULL AND erp_code<>''"):
+        by_erp.setdefault(r["erp_code"].upper(), []).append(r["code"])
+    ok, errs = 0, []
+    for k, row in enumerate(rows[hdr_i + 1:], start=hdr_i + 2):
+        amt_raw = cell(row, cols["amt"])
+        if str(amt_raw).strip() == "":
+            continue
+        svc = str(cell(row, cols["svc"])).strip().upper()
+        if svc not in ("BCCS", "PAYMENT"):
+            errs.append(f"Dòng {k}: dịch vụ '{svc}' phải là BCCS hoặc PAYMENT")
+            continue
+        code = None
+        br = str(cell(row, cols["br"])).strip().upper() if "br" in cols else ""
+        er = str(cell(row, cols["erp"])).strip().upper() if "erp" in cols else ""
+        if br and br in branches:
+            code = branches[br]
+        elif er:
+            lst = by_erp.get(er, [])
+            if len(lst) == 1:
+                code = lst[0]
+            elif len(lst) > 1:
+                errs.append(f"Dòng {k}: mã ERP {er} gắn với nhiều chi nhánh ({', '.join(lst)}), hãy ghi Mã chi nhánh")
+                continue
+        if not code:
+            errs.append(f"Dòng {k}: không tìm thấy chi nhánh '{br or er}'")
+            continue
+        try:
+            dt = _to_date(cell(row, cols["date"]))
+        except ValueError as e:
+            errs.append(f"Dòng {k}: {e}")
+            continue
+        con.execute("INSERT OR REPLACE INTO openings(service,branch_code,as_of,amount) VALUES(?,?,?,?)",
+                    (svc, code, dt, num(amt_raw)))
+        ok += 1
+    return ok, errs

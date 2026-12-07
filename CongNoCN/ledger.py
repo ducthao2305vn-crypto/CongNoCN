@@ -78,22 +78,28 @@ def erp_of(con):
         "SELECT b.code, b.erp_code, e.name ename FROM branches b LEFT JOIN erp_objects e ON e.code=b.erp_code")}
 
 
-def summary_erp(con, service, d1, d2):
-    """Gộp báo cáo công nợ theo đối tượng ERP (để hạch toán vào phần mềm tài chính)."""
-    rows, tot = summary(con, service, d1, d2)
+def erp_tree(con, services, d1, d2):
+    """Cây công nợ: Đối tượng ERP (tổng) -> chi nhánh BCCS / chi nhánh PAYMENT.
+
+    services: danh sách dịch vụ cần gộp (["BCCS"], ["PAYMENT"] hoặc cả hai).
+    """
     emap = erp_of(con)
-    agg = {}
-    for r in rows:
-        code, name = emap.get(r["branch"], ("", ""))
-        key = code or "(CHƯA MAP ERP)"
-        a = agg.setdefault(key, {"erp": key, "name": name, "branches": [], "opening": 0.0, "rev": 0.0,
-                                 "dep": 0.0, "closing": 0.0, "overdue": 0.0 if service == "BCCS" else None})
-        a["branches"].append(r["branch"])
-        for k in ("opening", "rev", "dep", "closing"):
-            a[k] += r[k]
-        if service == "BCCS":
-            a["overdue"] += r["overdue"]
-    return sorted(agg.values(), key=lambda x: (x["erp"].startswith("("), x["erp"])), tot
+    nodes = {}
+    keys = ("opening", "rev", "dep", "closing", "overdue")
+    grand = {k: 0.0 for k in keys}
+    for svc in services:
+        rows, _ = summary(con, svc, d1, d2)
+        for r in rows:
+            code, name = emap.get(r["branch"], ("", ""))
+            key = code or "(CHƯA MAP ERP)"
+            n = nodes.setdefault(key, {"erp": key, "name": name, "children": [], **{k: 0.0 for k in keys}})
+            n["children"].append({"service": svc, **r})
+            for k in keys:
+                n[k] += r[k] or 0.0
+                grand[k] += r[k] or 0.0
+    for n in nodes.values():
+        n["children"].sort(key=lambda c: (c["service"], c["branch"]))
+    return sorted(nodes.values(), key=lambda x: (x["erp"].startswith("("), x["erp"])), grand
 
 
 def summary(con, service, d1, d2):
