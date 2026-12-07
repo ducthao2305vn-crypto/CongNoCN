@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -34,8 +35,8 @@ jobs:
         with:
           name: CongNoCN-portable-win64
           path: CongNoCN-portable-win64.zip
-      - name: Đính kèm vào Release (khi push tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Đính kèm vào Release
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           files: CongNoCN-portable-win64.zip
