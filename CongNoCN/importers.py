@@ -113,8 +113,14 @@ def parse_bccs(path):
 
 
 def import_bccs(con, path, filename, rev_date):
-    """Nạp doanh thu BCCS cho ngày rev_date (ghi đè dữ liệu cũ cùng ngày)."""
+    """Nạp doanh thu BCCS cho ngày rev_date (ghi đè dữ liệu cũ cùng ngày).
+
+    Công nợ tính theo chi nhánh của sheet TH_CN. Sheet CT_NV chỉ lưu để tham khảo theo nhân viên.
+    """
     p = parse_bccs(path)
+    if not p["branches"]:
+        raise ValueError("File BCCS không có sheet TH_CN (cần để lấy doanh thu theo chi nhánh)")
+    p["total"] = sum(b[2] for b in p["branches"])
     for code, name, _ in p["branches"]:
         con.execute("INSERT OR IGNORE INTO branches(code,name) VALUES(?,?)", (code, name))
     cur = con.execute("INSERT INTO import_batches(kind,filename,date_from,date_to,rows,total,check_msg) "

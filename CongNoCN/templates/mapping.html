@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block body %}
 <h2>Mapping nhân viên {{source}} → chi nhánh</h2>
-{% if source=='BCCS' %}<p class="muted">File CT_NV không có chi nhánh, cần gán mỗi mã NV (cột A) cho 1 chi nhánh (danh mục lấy từ sheet TH_CN). Dùng bảng "Đối chiếu với TH_CN" bên dưới để biết đã map đúng chưa (lệch = 0 là đúng).</p>
+{% if source=='BCCS' %}<div class="flash ok">Công nợ BCCS đã tính <b>thẳng theo chi nhánh của sheet TH_CN</b>. Trang này chỉ để tham khảo doanh thu theo nhân viên (CT_NV), mapping ở đây <b>không ảnh hưởng</b> số công nợ.</div><p class="muted">File CT_NV không có chi nhánh, cần gán mỗi mã NV (cột A) cho 1 chi nhánh (danh mục lấy từ sheet TH_CN). Dùng bảng "Đối chiếu với TH_CN" bên dưới để biết đã map đúng chưa (lệch = 0 là đúng).</p>
 {% else %}<p class="muted">User gạch nợ (cột M). Tự gợi ý theo mã BCxx trong user, hoặc theo Business center nếu user chỉ gạch nợ trong 1 BC. Lưu ý: 1 user có thể gạch nợ cho khách ở nhiều BC — công nợ vẫn tính cho chi nhánh của user.</p>{% endif %}
 {% if source=='BCCS' %}<div class="card"><form method="post" class="inline"><input type="hidden" name="action" value="auto">
 <button>Tự động mapping nhân viên</button><label style="flex-direction:row;gap:4px"><input type="checkbox" name="overwrite"> Gán lại cả NV đã map</label></form>

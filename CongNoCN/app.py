@@ -52,7 +52,7 @@ def home():
     with db.connect() as con:
         bccs = ledger.daily(con, "BCCS", day)
         pay = ledger.daily(con, "PAYMENT", day)
-        unmapped = con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE branch_code IS NULL OR branch_code='' "
+        unmapped = con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE (branch_code IS NULL OR branch_code='') AND source='PAYMENT' "
                                "GROUP BY source").fetchall()
         batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
     return render_template("home.html", day=day, bccs=bccs, pay=pay, unmapped=unmapped, batches=batches)
@@ -138,7 +138,8 @@ def upload():
         finally:
             os.unlink(path)
     with db.connect() as con:
-        batches = con.execute("SELECT b.*, CASE kind WHEN 'BCCS' THEN (SELECT COUNT(*) FROM bccs_rev r WHERE r.batch_id=b.id) "
+        batches = con.execute("SELECT b.*, CASE kind WHEN 'BCCS' THEN (SELECT COUNT(*) FROM bccs_check r WHERE r.rev_date=b.date_from "
+                              "AND b.id=(SELECT MAX(id) FROM import_batches x WHERE x.kind='BCCS' AND x.date_from=b.date_from)) "
                               "ELSE (SELECT COUNT(*) FROM payment_rev r WHERE r.batch_id=b.id) END live "
                               "FROM import_batches b ORDER BY id DESC LIMIT 50").fetchall()
     return render_template("upload.html", result=result, batches=batches)
@@ -155,8 +156,7 @@ def delete_batch(bid):
         tbl = "bccs_rev" if b["kind"] == "BCCS" else "payment_rev"
         n = con.execute(f"DELETE FROM {tbl} WHERE batch_id=?", (bid,)).rowcount
         if b["kind"] == "BCCS":
-            con.execute("DELETE FROM bccs_check WHERE rev_date=? AND NOT EXISTS "
-                        "(SELECT 1 FROM bccs_rev WHERE rev_date=?)", (b["date_from"], b["date_from"]))
+            n = con.execute("DELETE FROM bccs_check WHERE rev_date=?", (b["date_from"],)).rowcount
         con.execute("DELETE FROM import_batches WHERE id=?", (bid,))
     flash(f"Đã xóa lần nạp #{bid} ({b['kind']} {b['date_from']} → {b['date_to']}): {n} dòng", "ok")
     return redirect(url_for("upload"))
@@ -177,7 +177,7 @@ def delete_range():
         if kind in ("PAYMENT", "ALL"):
             n += con.execute("DELETE FROM payment_rev WHERE pay_date BETWEEN ? AND ?", (d1, d2)).rowcount
         # xóa lịch sử nạp không còn dòng dữ liệu nào
-        con.execute("DELETE FROM import_batches WHERE (kind='BCCS' AND NOT EXISTS (SELECT 1 FROM bccs_rev r WHERE r.batch_id=import_batches.id)) "
+        con.execute("DELETE FROM import_batches WHERE (kind='BCCS' AND NOT EXISTS (SELECT 1 FROM bccs_check r WHERE r.rev_date=import_batches.date_from)) "
                     "OR (kind='PAYMENT' AND NOT EXISTS (SELECT 1 FROM payment_rev r WHERE r.batch_id=import_batches.id))")
     flash(f"Đã xóa {n} dòng doanh thu {kind} từ {d1} đến {d2}", "ok")
     return redirect(url_for("upload"))

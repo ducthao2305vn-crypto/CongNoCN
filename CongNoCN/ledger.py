@@ -36,7 +36,8 @@ def branch_expr(source, alias):
 def revenue_rows(con, service, upto=None):
     """[(ngày, chi nhánh, số tiền)] gộp theo ngày & chi nhánh."""
     if service == "BCCS":
-        sql = f"SELECT rev_date dt, {branch_expr('BCCS','r')} br, SUM(amount) amt FROM bccs_rev r"
+        # BCCS: chi nhánh lấy thẳng từ sheet TH_CN (bảng bccs_check), không qua mapping nhân viên
+        sql = "SELECT rev_date dt, branch_code br, SUM(amount) amt FROM bccs_check r"
         col = "rev_date"
     else:
         sql = f"SELECT pay_date dt, {branch_expr('PAYMENT','r')} br, SUM(amount) amt FROM payment_rev r"

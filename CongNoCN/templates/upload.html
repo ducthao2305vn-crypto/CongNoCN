@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block body %}
 <h2>Nạp doanh thu từ hệ thống</h2>
 <div class="card"><form method="post" enctype="multipart/form-data" class="inline">
-<label>Loại file<select name="kind" onchange="document.getElementById('rd').style.display=this.value=='BCCS'?'':'none'"><option value="BCCS">BCCS (sheet CT_NV)</option><option value="PAYMENT">PAYMENT (gạch nợ cước)</option></select></label>
+<label>Loại file<select name="kind" onchange="document.getElementById('rd').style.display=this.value=='BCCS'?'':'none'"><option value="BCCS">BCCS (doanh thu theo chi nhánh sheet TH_CN)</option><option value="PAYMENT">PAYMENT (gạch nợ cước)</option></select></label>
 <label>File (.xls/.xlsx)<input type="file" name="file" accept=".xls,.xlsx" required></label>
 <label id="rd">Ngày doanh thu BCCS<input type="date" name="rev_date"><span class="muted">bỏ trống nếu file xuất đúng 1 ngày</span></label>
 <button>Nạp</button></form>
