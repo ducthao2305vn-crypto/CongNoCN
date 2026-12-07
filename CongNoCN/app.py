@@ -189,6 +189,11 @@ def mapping(source):
     source = source.upper()
     with db.connect() as con:
         if request.method == "POST":
+            if request.form.get("action") == "auto":
+                import automap
+                n, mv = automap.auto_map_bccs(con, overwrite=bool(request.form.get("overwrite")))
+                flash(f"Tự động gán {n} nhân viên, cân đối theo TH_CN chuyển {mv} nhân viên", "ok")
+                return redirect(request.full_path)
             if request.form.get("action") == "prefix":
                 pre, br = request.form["prefix"].strip(), request.form["branch_code"]
                 if pre and br:

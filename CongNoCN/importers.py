@@ -133,6 +133,9 @@ def import_bccs(con, path, filename, rev_date):
     for code, _, amt in p["branches"]:
         con.execute("INSERT OR REPLACE INTO bccs_check(rev_date,branch_code,amount) VALUES(?,?,?)",
                     (rev_date, code, amt))
+    import automap
+    p["auto"] = automap.auto_map_bccs(con)
+    auto_map_erp(con)
     return p
 
 
@@ -251,6 +254,10 @@ def auto_map_erp(con):
         m = re.fullmatch(r"BRANCH0*(\d+)", c)
         if not cand and m:
             cand = erp.get(f"VTL_BRANCH_{int(m.group(1)):04d}")
+        if not cand:
+            from automap import ERP_DEFAULTS
+            d = ERP_DEFAULTS.get(c)
+            cand = erp.get(d.upper()) if d else None
         if cand:
             con.execute("UPDATE branches SET erp_code=? WHERE code=?", (cand, b["code"]))
             n += 1
