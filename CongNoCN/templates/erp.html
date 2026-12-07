@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block body %}
+<h2>Mapping chi nhánh → đối tượng phần mềm tài chính (ERP)</h2>
+<div class="card"><form method="post" enctype="multipart/form-data" class="inline"><input type="hidden" name="action" value="upload">
+<label>File danh mục ERP (.xls/.xlsx: cột A mã, cột B tên)<input type="file" name="file" accept=".xls,.xlsx" required></label><button>Nạp danh mục</button></form>
+<form method="post" class="inline" style="margin-top:8px"><input type="hidden" name="action" value="add">
+<label>Mã ERP<input name="code"></label><label>Tên<input name="name" style="width:260px"></label><button>Thêm tay</button></form>
+<form method="post" style="margin-top:8px"><input type="hidden" name="action" value="auto"><button class="btn g">Tự gán lại các dòng trống</button>
+<span class="muted">Quy tắc: trùng mã (BC01 = BC01); BRANCH01..04 → VTL_Branch_0001..0004. Kiểm tra lại vì tên có thể khác.</span></form></div>
+<form method="post"><table><tr><th>Chi nhánh (từ file doanh thu)</th><th>Đối tượng ERP</th></tr>
+{% for b in brs %}<tr><td>{{b.code}} - {{b.name}}{% if not b.active %} <span class="muted">(ẩn)</span>{% endif %}</td>
+<td><select name="e__{{b.code}}" style="{{'background:#f8d7da' if not b.erp_code}}"><option value="">-- chưa map --</option>{% for o in objs %}<option value="{{o.code}}" {{'selected' if o.code==b.erp_code}}>{{o.code}} - {{o.name}}</option>{% endfor %}</select></td></tr>{% endfor %}
+</table><button>Lưu mapping ERP</button></form>
+<h3>Danh mục ERP</h3><table><tr><th>Mã</th><th>Tên</th><th>Chi nhánh đã gán</th></tr>
+{% for o in objs %}<tr><td>{{o.code}}</td><td>{{o.name}}</td><td class="{{'bad' if not o.brs}}">{{o.brs or 'chưa có chi nhánh nào'}}</td></tr>{% endfor %}</table>
+{% endblock %}

@@ -32,6 +32,8 @@ button,.btn{background:#1f6fb2;color:#fff;border:none;cursor:pointer;text-decora
 <a href="/mapping/BCCS">Mapping BCCS</a>
 <a href="/mapping/PAYMENT">Mapping Payment</a>
 <a href="/chi-nhanh">Chi nhánh / Số dư đầu</a>
+<a href="/erp" class="{{'on' if request.path=='/erp'}}">Đối tượng ERP</a>
+<a href="/bao-cao-erp">Báo cáo ERP</a>
 </nav><main>
 {% for c,m in get_flashed_messages(with_categories=true) %}<div class="flash {{c}}">{{m}}</div>{% endfor %}
 {% block body %}{% endblock %}

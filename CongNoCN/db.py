@@ -44,6 +44,11 @@ SERVICES = ["BCCS", "PAYMENT"]
 UNMAPPED = "__CHUA_MAP"
 
 SCHEMA = """
+-- Danh mục đối tượng trên phần mềm tài chính (ERP)
+CREATE TABLE IF NOT EXISTS erp_objects(
+    code TEXT PRIMARY KEY,
+    name TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS branches(
     code TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -135,5 +140,8 @@ def connect():
 def init_db():
     with connect() as con:
         con.executescript(SCHEMA)
+        cols = [r[1] for r in con.execute("PRAGMA table_info(branches)")]
+        if "erp_code" not in cols:        # nâng cấp CSDL cũ
+            con.execute("ALTER TABLE branches ADD COLUMN erp_code TEXT")
         con.execute("INSERT OR IGNORE INTO branches(code,name,active) VALUES(?,?,0)",
                     (UNMAPPED, "(Chưa mapping chi nhánh)"))

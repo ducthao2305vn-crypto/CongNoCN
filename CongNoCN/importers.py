@@ -226,3 +226,32 @@ def import_payment(con, path, filename):
                 con.execute("UPDATE staff_map SET branch_code=? WHERE source='PAYMENT' AND staff_code=?",
                             (sug, code))
     return p
+
+
+# ---------------------------------------------------------------- Danh mục ERP
+def parse_erp(path):
+    """Đọc danh mục đối tượng ERP: cột A = mã (Account), cột B = tên (Account Name)."""
+    out = []
+    for rows in read_workbook(path).values():
+        for row in rows:
+            code, name = str(cell(row, 0)).strip(), str(cell(row, 1)).strip()
+            if code and name and code.lower() != "account":
+                out.append((code, name))
+    return out
+
+
+def auto_map_erp(con):
+    """Tự gán mã ERP cho chi nhánh chưa gán: trùng mã (BC01=BC01), BRANCH0n -> VTL_Branch_000n."""
+    erp = {r["code"].upper(): r["code"] for r in con.execute("SELECT code FROM erp_objects")}
+    n = 0
+    for b in con.execute("SELECT code FROM branches WHERE (erp_code IS NULL OR erp_code='') AND code<>?",
+                         (UNMAPPED,)).fetchall():
+        c = b["code"].upper()
+        cand = erp.get(c)
+        m = re.fullmatch(r"BRANCH0*(\d+)", c)
+        if not cand and m:
+            cand = erp.get(f"VTL_BRANCH_{int(m.group(1)):04d}")
+        if cand:
+            con.execute("UPDATE branches SET erp_code=? WHERE code=?", (cand, b["code"]))
+            n += 1
+    return n

@@ -214,6 +214,68 @@ def branches():
         return render_template("branches.html", rows=rows, ops=ops, branches=active_branches(con), today=today())
 
 
+# ------------------------------------------------------------------ Đối tượng ERP
+@app.route("/erp", methods=["GET", "POST"])
+def erp():
+    with db.connect() as con:
+        if request.method == "POST":
+            act = request.form.get("action")
+            if act == "upload":
+                fs = request.files.get("file")
+                if not fs or not fs.filename:
+                    flash("Chưa chọn file", "err")
+                    return redirect(url_for("erp"))
+                with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(fs.filename)[1].lower()) as t:
+                    fs.save(t.name)
+                    path = t.name
+                try:
+                    items = importers.parse_erp(path)
+                finally:
+                    os.unlink(path)
+                for c, n in items:
+                    con.execute("INSERT INTO erp_objects(code,name) VALUES(?,?) ON CONFLICT(code) "
+                                "DO UPDATE SET name=excluded.name", (c, n))
+                n = importers.auto_map_erp(con)
+                flash(f"Đã nạp {len(items)} đối tượng ERP, tự gán được {n} chi nhánh. Kiểm tra lại các dòng còn trống.", "ok")
+            elif act == "add":
+                c, n = request.form["code"].strip(), request.form["name"].strip()
+                if c and n:
+                    con.execute("INSERT OR REPLACE INTO erp_objects(code,name) VALUES(?,?)", (c, n))
+            elif act == "auto":
+                flash(f"Tự gán được {importers.auto_map_erp(con)} chi nhánh", "ok")
+            else:
+                for k, v in request.form.items():
+                    if k.startswith("e__"):
+                        con.execute("UPDATE branches SET erp_code=? WHERE code=?", (v or None, k[3:]))
+                flash("Đã lưu mapping ERP", "ok")
+            return redirect(url_for("erp"))
+        objs = con.execute("SELECT e.*, (SELECT GROUP_CONCAT(code, ', ') FROM branches b WHERE b.erp_code=e.code) brs "
+                           "FROM erp_objects e ORDER BY code").fetchall()
+        brs = con.execute("SELECT * FROM branches WHERE code<>? ORDER BY active DESC, code", (db.UNMAPPED,)).fetchall()
+        return render_template("erp.html", objs=objs, brs=brs)
+
+
+@app.route("/bao-cao-erp")
+def report_erp():
+    service = request.args.get("service", "BCCS")
+    kind, d1, d2 = period_from_args(request.args)
+    with db.connect() as con:
+        rows, tot = ledger.summary_erp(con, service, d1, d2)
+    if request.args.get("xlsx"):
+        head = ["Mã đối tượng ERP", "Tên đối tượng ERP", "Chi nhánh (phần mềm)", "Dư nợ đầu kỳ",
+                "Phát sinh Nợ (Doanh thu)", "Phát sinh Có (Đã nộp)", "Dư nợ cuối kỳ"]
+        if service == "BCCS":
+            head.append("Nợ quá hạn")
+        data = []
+        for r in rows + [dict(tot, erp="", name="TỔNG CỘNG", branches=[])]:
+            line = [r["erp"], r["name"], ", ".join(r["branches"]), r["opening"], r["rev"], r["dep"], r["closing"]]
+            if service == "BCCS":
+                line.append(r["overdue"])
+            data.append(line)
+        return xlsx(f"CongNo_ERP_{service}_{d1}_{d2}.xlsx", f"CÔNG NỢ {service} THEO ĐỐI TƯỢNG ERP {d1} → {d2}", head, data)
+    return render_template("report_erp.html", service=service, kind=kind, d1=d1, d2=d2, rows=rows, tot=tot)
+
+
 # ------------------------------------------------------------------ Báo cáo
 def period_from_args(a):
     kind = a.get("kind", "ngay")
@@ -234,13 +296,13 @@ def report():
     with db.connect() as con:
         rows, tot = ledger.summary(con, service, d1, d2)
     if request.args.get("xlsx"):
-        head = ["Mã CN", "Chi nhánh", "Dư nợ đầu kỳ", "Doanh thu", "Đã nộp", "Dư nợ cuối kỳ"]
+        head = ["Mã CN", "Chi nhánh", "Mã ERP", "Dư nợ đầu kỳ", "Doanh thu", "Đã nộp", "Dư nợ cuối kỳ"]
         if service == "BCCS":
             head.append("Nợ quá hạn")
         head += [b[0] for b in ledger.AGING_BUCKETS] + ["Ngày nợ cũ nhất", "Số ngày"]
         data = []
         for r in rows + [dict(tot, branch="", name="TỔNG CỘNG", oldest="", oldest_days="")]:
-            line = [r["branch"], r["name"], r["opening"], r["rev"], r["dep"], r["closing"]]
+            line = [r["branch"], r["name"], r.get("erp", ""), r["opening"], r["rev"], r["dep"], r["closing"]]
             if service == "BCCS":
                 line.append(r["overdue"])
             data.append(line + list(r["aging"]) + [r["oldest"], r["oldest_days"]])
