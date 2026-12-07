@@ -1,50 +1,82 @@
-name: Build portable (Windows)
+name: Build CongNoCN (Windows + macOS)
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Số phiên bản phát hành (VD v1.0.0). Để trống = chỉ build thử"
+        description: "Số phiên bản phát hành (VD v1.1.0). Để trống = chỉ build thử"
         required: false
   push:
     branches: [main]
-  release:
-    types: [published]
 
 permissions:
   contents: write
 
+env:
+  VER: ${{ inputs.version || 'dev' }}
+
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Cài thư viện
-        run: |
-          pip install -r CongNoCN/requirements.txt pyinstaller
-      - name: Đóng gói exe
+        with: { python-version: "3.12" }
+      - run: pip install -r CongNoCN/requirements.txt pyinstaller
+      - name: EXE 1 file (portable)
         working-directory: CongNoCN
-        run: |
-          pyinstaller --noconfirm --onedir --windowed --name CongNoCN --add-data "templates;templates" desktop.py
-      - name: Tạo gói portable
+        run: pyinstaller --noconfirm --onefile --windowed --name CongNoCN-Portable --add-data "templates;templates" desktop.py
+      - name: Bản thư mục (cho bộ cài)
+        working-directory: CongNoCN
+        run: pyinstaller --noconfirm --onedir --windowed --name CongNoCN --add-data "templates;templates" desktop.py
+      - name: Bộ cài đặt (Inno Setup)
+        working-directory: CongNoCN
         shell: pwsh
         run: |
-          Copy-Item README.md CongNoCN/dist/CongNoCN/
-          Set-Content CongNoCN/dist/CongNoCN/CHAY_THU.txt "Bam dup CongNoCN.exe. Ung dung mo trong cua so rieng (can Microsoft Edge WebView2 - co san tren Windows 10/11). Du lieu luu o congnocn.db canh file exe."
-          Compress-Archive -Path CongNoCN/dist/CongNoCN -DestinationPath CongNoCN-portable-win64.zip
+          $env:APP_VERSION = "${{ env.VER }}".TrimStart("v")
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss
+      - name: Gom file
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item CongNoCN/dist/CongNoCN-Portable.exe out/CongNoCN-Portable-${{ env.VER }}.exe
+          Copy-Item CongNoCN/out/*.exe out/
       - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out/*.exe }
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r CongNoCN/requirements.txt pyinstaller
+      - name: Đóng gói .app
+        working-directory: CongNoCN
+        run: pyinstaller --noconfirm --windowed --name CongNoCN --osx-bundle-identifier vn.congnocn.app --add-data "templates:templates" desktop.py
+      - name: Tạo file .dmg
+        run: |
+          mkdir dmg && cp -R CongNoCN/dist/CongNoCN.app dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname CongNoCN -srcfolder dmg -ov -format UDZO CongNoCN-macOS-${VER}.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: "*.dmg" }
+
+  release:
+    if: inputs.version != ''
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
         with:
-          name: CongNoCN-portable-win64
-          path: CongNoCN-portable-win64.zip
-      - name: Đính kèm vào Release
-        if: github.event_name == 'release' || inputs.version != ''
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.version || github.ref_name }}
-          name: CongNoCN ${{ inputs.version || github.ref_name }}
+          tag_name: ${{ inputs.version }}
+          name: CongNoCN ${{ inputs.version }}
           target_commitish: ${{ github.sha }}
-          body: "Tải CongNoCN-portable-win64.zip, giải nén, chạy CongNoCN.exe (Windows 10/11, không cần cài đặt)."
-          files: CongNoCN-portable-win64.zip
+          files: files/*
+          body: |
+            **Windows**
+            - `CongNoCN-Setup-*.exe`: bộ cài đặt (Start Menu, Desktop, gỡ cài đặt). Dữ liệu ở %LOCALAPPDATA%\CongNoCN.
+            - `CongNoCN-Portable-*.exe`: 1 file chạy ngay, không cần cài. Dữ liệu `congnocn.db` cạnh file exe.
+            **macOS** (Apple Silicon M1/M2/M3/M4)
+            - `CongNoCN-macOS-*.dmg`: mở file, kéo CongNoCN vào Applications. Lần đầu: chuột phải → Open. Dữ liệu ở ~/Library/Application Support/CongNoCN.

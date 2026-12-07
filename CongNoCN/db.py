@@ -4,8 +4,27 @@ import sqlite3
 
 import sys
 
-# Bản portable (exe): lưu dữ liệu cạnh file exe; bản chạy python: cạnh mã nguồn
-_HERE = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+
+
+def _data_dir():
+    """Thư mục lưu dữ liệu.
+    - Chạy bằng python: cạnh mã nguồn.
+    - Windows exe portable: cạnh file exe (nếu ghi được), bản cài trong Program Files: %LOCALAPPDATA%\\CongNoCN.
+    - macOS app: ~/Library/Application Support/CongNoCN.
+    """
+    if not getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(__file__))
+    if sys.platform == "darwin":
+        d = os.path.expanduser("~/Library/Application Support/CongNoCN")
+    else:
+        d = os.path.dirname(sys.executable)
+        if not os.access(d, os.W_OK):
+            d = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "CongNoCN")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+_HERE = _data_dir()
 DB_PATH = os.environ.get("CONGNO_DB", os.path.join(_HERE, "congnocn.db"))
 
 BANKS = ["BNU", "BNCTL", "MANDIRI", "MOSAN", "BRI"]
