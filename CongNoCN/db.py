@@ -6,6 +6,18 @@ import sys
 
 
 
+def _writable(d):
+    # os.access không đáng tin trên Windows (Program Files) -> thử ghi file thật
+    try:
+        t = os.path.join(d, ".congnocn_write_test")
+        with open(t, "w"):
+            pass
+        os.remove(t)
+        return True
+    except OSError:
+        return False
+
+
 def _data_dir():
     """Thư mục lưu dữ liệu.
     - Chạy bằng python: cạnh mã nguồn.
@@ -18,7 +30,7 @@ def _data_dir():
         d = os.path.expanduser("~/Library/Application Support/CongNoCN")
     else:
         d = os.path.dirname(sys.executable)
-        if not os.access(d, os.W_OK):
+        if not _writable(d):
             d = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "CongNoCN")
     os.makedirs(d, exist_ok=True)
     return d

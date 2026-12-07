@@ -1,4 +1,4 @@
-; Bộ cài đặt Windows cho CongNoCN (Inno Setup)
+﻿; Bộ cài đặt Windows cho CongNoCN (Inno Setup)
 #define AppVer GetEnv("APP_VERSION")
 [Setup]
 AppId={{6A4E2C1B-5F3D-4C8E-9B7A-C0A9E1D2F3B4}
