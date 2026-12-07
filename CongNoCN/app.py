@@ -138,8 +138,49 @@ def upload():
         finally:
             os.unlink(path)
     with db.connect() as con:
-        batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 30").fetchall()
+        batches = con.execute("SELECT b.*, CASE kind WHEN 'BCCS' THEN (SELECT COUNT(*) FROM bccs_rev r WHERE r.batch_id=b.id) "
+                              "ELSE (SELECT COUNT(*) FROM payment_rev r WHERE r.batch_id=b.id) END live "
+                              "FROM import_batches b ORDER BY id DESC LIMIT 50").fetchall()
     return render_template("upload.html", result=result, batches=batches)
+
+
+@app.post("/nap-doanh-thu/xoa-lan/<int:bid>")
+def delete_batch(bid):
+    """Xóa toàn bộ dòng doanh thu của 1 lần nạp."""
+    with db.connect() as con:
+        b = con.execute("SELECT * FROM import_batches WHERE id=?", (bid,)).fetchone()
+        if not b:
+            flash("Không tìm thấy lần nạp", "err")
+            return redirect(url_for("upload"))
+        tbl = "bccs_rev" if b["kind"] == "BCCS" else "payment_rev"
+        n = con.execute(f"DELETE FROM {tbl} WHERE batch_id=?", (bid,)).rowcount
+        if b["kind"] == "BCCS":
+            con.execute("DELETE FROM bccs_check WHERE rev_date=? AND NOT EXISTS "
+                        "(SELECT 1 FROM bccs_rev WHERE rev_date=?)", (b["date_from"], b["date_from"]))
+        con.execute("DELETE FROM import_batches WHERE id=?", (bid,))
+    flash(f"Đã xóa lần nạp #{bid} ({b['kind']} {b['date_from']} → {b['date_to']}): {n} dòng", "ok")
+    return redirect(url_for("upload"))
+
+
+@app.post("/nap-doanh-thu/xoa-khoang")
+def delete_range():
+    """Xóa doanh thu đã nạp theo loại và khoảng ngày."""
+    kind, d1, d2 = request.form["kind"], request.form["d1"], request.form["d2"]
+    if not d1 or not d2 or d1 > d2:
+        flash("Khoảng ngày không hợp lệ", "err")
+        return redirect(url_for("upload"))
+    with db.connect() as con:
+        n = 0
+        if kind in ("BCCS", "ALL"):
+            n += con.execute("DELETE FROM bccs_rev WHERE rev_date BETWEEN ? AND ?", (d1, d2)).rowcount
+            con.execute("DELETE FROM bccs_check WHERE rev_date BETWEEN ? AND ?", (d1, d2))
+        if kind in ("PAYMENT", "ALL"):
+            n += con.execute("DELETE FROM payment_rev WHERE pay_date BETWEEN ? AND ?", (d1, d2)).rowcount
+        # xóa lịch sử nạp không còn dòng dữ liệu nào
+        con.execute("DELETE FROM import_batches WHERE (kind='BCCS' AND NOT EXISTS (SELECT 1 FROM bccs_rev r WHERE r.batch_id=import_batches.id)) "
+                    "OR (kind='PAYMENT' AND NOT EXISTS (SELECT 1 FROM payment_rev r WHERE r.batch_id=import_batches.id))")
+    flash(f"Đã xóa {n} dòng doanh thu {kind} từ {d1} đến {d2}", "ok")
+    return redirect(url_for("upload"))
 
 
 # ------------------------------------------------------------------ Mapping

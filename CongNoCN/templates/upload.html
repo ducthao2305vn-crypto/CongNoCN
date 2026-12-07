@@ -10,7 +10,14 @@
 <p>Tổng tiền: <b>{{result.total|m}}</b> — {{ result.staff|length if result.kind=='BCCS' else result['items']|length }} dòng</p>
 <b>Kiểm tra:</b><ul>{% for c in result.checks %}<li class="{{'ok' if 'KHỚP' in c else 'bad'}}">{{c}}</li>{% endfor %}</ul>
 <a class="btn" href="/mapping/{{result.kind}}">Kiểm tra mapping nhân viên</a></div>{% endif %}
+<h3>Xóa dữ liệu đã nạp</h3>
+<div class="card"><form method="post" action="/nap-doanh-thu/xoa-khoang" class="inline" onsubmit="return confirm('Xóa toàn bộ doanh thu '+this.kind.value+' từ '+this.d1.value+' đến '+this.d2.value+'? Không hoàn tác được.')">
+<label>Loại<select name="kind"><option value="BCCS">BCCS</option><option value="PAYMENT">PAYMENT</option><option value="ALL">Cả hai</option></select></label>
+<label>Từ ngày<input type="date" name="d1" required></label><label>Đến ngày<input type="date" name="d2" required></label>
+<button class="del" style="padding:7px 12px">Xóa theo khoảng ngày</button></form>
+<p class="muted">Chỉ xóa doanh thu đã nạp. Tiền nộp, mapping nhân viên, chi nhánh, mapping ERP được giữ nguyên. Muốn xóa 1 lần nạp cụ thể: bấm "xóa" ở bảng lịch sử bên dưới.</p></div>
 <h3>Lịch sử nạp</h3>
-<table><tr><th>Lúc</th><th>Loại</th><th>File</th><th>Ngày</th><th class="n">Dòng</th><th class="n">Tổng</th><th>Kiểm tra</th></tr>
-{% for b in batches %}<tr><td>{{b.created_at}}</td><td>{{b.kind}}</td><td>{{b.filename}}</td><td>{{b.date_from}} → {{b.date_to}}</td><td class="n">{{b.rows}}</td><td class="n">{{b.total|m}}</td><td class="muted" style="white-space:pre-line">{{b.check_msg}}</td></tr>{% endfor %}</table>
+<table><tr><th>Lúc</th><th>Loại</th><th>File</th><th>Ngày</th><th class="n">Dòng</th><th class="n">Tổng</th><th>Kiểm tra</th><th class="n">Dòng còn lại</th><th></th></tr>
+{% for b in batches %}<tr><td>{{b.created_at}}</td><td>{{b.kind}}</td><td>{{b.filename}}</td><td>{{b.date_from}} → {{b.date_to}}</td><td class="n">{{b.rows}}</td><td class="n">{{b.total|m}}</td><td class="muted" style="white-space:pre-line">{{b.check_msg}}</td><td class="n">{{b.live}}</td>
+<td>{% if b.live %}<form method="post" action="/nap-doanh-thu/xoa-lan/{{b.id}}" onsubmit="return confirm('Xóa lần nạp #{{b.id}} ({{b.kind}} {{b.date_from}} → {{b.date_to}})?')"><button class="del">xóa</button></form>{% else %}<span class="muted">đã bị ghi đè</span>{% endif %}</td></tr>{% endfor %}</table>
 {% endblock %}
