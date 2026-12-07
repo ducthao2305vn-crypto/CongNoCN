@@ -29,5 +29,5 @@ Theo ngày / tháng / chu kỳ (từ–đến), sổ chi tiết chi nhánh, cư�
 
 ## Bản portable để chạy thử (Windows, không cần cài Python)
 - GitHub tự đóng gói mỗi lần cập nhật nhánh `main`: tab **Actions → Build portable (Windows)** → chọn lần chạy mới nhất → tải `CongNoCN-portable-win64` ở mục *Artifacts*.
-- Giải nén, bấm đúp `CongNoCN/CongNoCN.exe`, trình duyệt tự mở http://127.0.0.1:5000. Dữ liệu lưu ở `congnocn.db` cạnh file exe → test xong xóa file này là sạch.
+- Giải nén, bấm đúp `CongNoCN/CongNoCN.exe` → ứng dụng mở trong cửa sổ riêng, không cần trình duyệt (dùng WebView2 có sẵn trên Windows 10/11; máy thiếu WebView2 sẽ tự mở bằng trình duyệt). Dữ liệu lưu ở `congnocn.db` cạnh file exe → test xong xóa file này là sạch.
 - Phát hành chính thức: tạo tag `v1.0.0` → file zip được đính kèm vào trang Releases.

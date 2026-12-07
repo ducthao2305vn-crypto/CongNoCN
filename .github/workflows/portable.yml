@@ -20,12 +20,12 @@ jobs:
       - name: Đóng gói exe
         working-directory: CongNoCN
         run: |
-          pyinstaller --noconfirm --onedir --name CongNoCN --add-data "templates;templates" app.py
+          pyinstaller --noconfirm --onedir --windowed --name CongNoCN --add-data "templates;templates" desktop.py
       - name: Tạo gói portable
         shell: pwsh
         run: |
           Copy-Item README.md CongNoCN/dist/CongNoCN/
-          Set-Content CongNoCN/dist/CongNoCN/CHAY_THU.txt "Bam dup CongNoCN.exe. Trinh duyet tu mo http://127.0.0.1:5000. Du lieu luu o congnocn.db canh file exe. Dong cua so den de tat."
+          Set-Content CongNoCN/dist/CongNoCN/CHAY_THU.txt "Bam dup CongNoCN.exe. Ung dung mo trong cua so rieng (can Microsoft Edge WebView2 - co san tren Windows 10/11). Du lieu luu o congnocn.db canh file exe."
           Compress-Archive -Path CongNoCN/dist/CongNoCN -DestinationPath CongNoCN-portable-win64.zip
       - uses: actions/upload-artifact@v4
         with:
