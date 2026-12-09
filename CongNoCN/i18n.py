@@ -35,7 +35,7 @@ EN = {
     "Dư nợ cuối kỳ": "Closing balance", "Dư nợ cuối": "Closing", "Doanh thu": "Revenue", "Đã nộp": "Deposited",
     "Nợ quá hạn (BCCS)": "Overdue (BCCS)", "Quá hạn (BCCS)": "Overdue (BCCS)", "Nợ quá hạn": "Overdue",
     "Chưa đến hạn": "Not yet due", "1-3 ngày": "1-3 days", "4-7 ngày": "4-7 days", "8-30 ngày": "8-30 days",
-    "> 30 ngày": "> 30 days", "Nợ cũ nhất": "Oldest debt", "Ngày nợ cũ nhất": "Oldest debt date",
+    "> 30 ngày": "> 30 days", "&gt; 30 ngày": "&gt; 30 days", "Nợ cũ nhất": "Oldest debt", "Ngày nợ cũ nhất": "Oldest debt date",
     "TỔNG CỘNG": "GRAND TOTAL", "Mã ERP / Chi nhánh": "ERP code / Branch", "Mã ERP": "ERP code",
     "(chưa map ERP)": "(no ERP)", "(CHƯA MAP ERP)": "(NO ERP)", "(Chưa mapping chi nhánh)": "(Unmapped branch)",
     "PS Nợ (Doanh thu)": "Debit (Revenue)", "PS Có (Đã nộp)": "Credit (Deposited)", "PS Nợ (DT)": "Debit (Rev.)",
@@ -245,6 +245,7 @@ EN = {
         "Reads staff codes: BCxx → BCxx; B1..B4 → BRANCH01..04; MAR → BC15; FBB → DILSH07; district names/abbreviations (AIN, BAU, LIQFD…) → that district's BC; collaborator CLxx follows the same CLxx code; other VTL → VTL. Then balanced against TH_CN. Runs on every BCCS import (unmapped staff only). The reason column explains each mapping.",
     "User gạch nợ (cột M). Tự gợi ý theo mã BCxx trong user, hoặc theo Business center nếu user chỉ gạch nợ trong 1 BC. Lưu ý: 1 user có thể gạch nợ cho khách ở nhiều BC — công nợ vẫn tính cho chi nhánh của user.":
         "Collector user (column M). Suggested from the BCxx code in the user, or the Business center if the user collects in only one BC. Note: one user may collect for customers in several BCs — the receivable still belongs to the user's branch.",
+    "Theo dõi": "Monitor", "Nhập liệu": "Entry", "Cấu hình": "Settings",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

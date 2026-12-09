@@ -4,6 +4,7 @@ body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f4f6f8;color:#22
 nav{background:#1f3b57;padding:0 16px;display:flex;gap:4px;flex-wrap:wrap}
 nav a{color:#fff;text-decoration:none;padding:12px 10px;display:inline-block}
 nav a:hover,nav a.on{background:#2d5a85}
+nav{align-items:center}nav .grp{color:#9fb6cc;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:0 4px 0 8px}nav .sep{border-left:1px solid #4a6a8a;height:22px;margin:0 4px}
 main{padding:16px 20px}
 h2{margin:6px 0 12px} h3{margin:18px 0 8px}
 table{border-collapse:collapse;background:#fff;width:100%;margin-bottom:12px}
@@ -24,20 +25,27 @@ table.noag .ag{display:none}
 tr.nv{display:none;background:#fbfcfd;font-size:13px;color:#444} table.shownv tr.nv{display:table-row}
 </style></head><body>
 <nav><a href="/" style="font-weight:bold">CongNoCN</a>
+<span class="grp">Theo dõi</span>
 <a href="/" class="{{'on' if request.path=='/'}}">Tổng quan</a>
-<a href="/nop-tien" class="{{'on' if request.path.startswith('/nop-tien')}}">Nhập tiền nộp</a>
-<a href="/nap-doanh-thu" class="{{'on' if request.path.startswith('/nap')}}">Nạp doanh thu</a>
-<a href="/sao-ke" class="{{'on' if request.path=='/sao-ke'}}">Sao kê NH</a>
+<a href="/bao-cao-erp" class="{{'on' if request.path=='/bao-cao-erp'}}">Báo cáo ERP</a>
+<a href="/bao-cao?service=BCCS" class="{{'on' if request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS'}}">Báo cáo BCCS</a>
+<a href="/bao-cao?service=PAYMENT" class="{{'on' if request.path=='/bao-cao' and request.args.get('service','BCCS')=='PAYMENT'}}">Báo cáo Payment</a>
+<a href="/cuoc-ton" class="{{'on' if request.path=='/cuoc-ton'}}">Payment theo HĐ</a>
+<a href="/so-chi-tiet" class="{{'on' if request.path=='/so-chi-tiet'}}">Sổ chi tiết CN</a>
 <a href="/doi-chieu" class="{{'on' if request.path=='/doi-chieu'}}">Đối chiếu NH</a>
-<a href="/bao-cao?service=BCCS">Báo cáo BCCS</a>
-<a href="/bao-cao?service=PAYMENT">Báo cáo Payment</a>
-<a href="/so-chi-tiet">Sổ chi tiết CN</a>
-<a href="/cuoc-ton">Payment theo HĐ</a>
-<a href="/mapping/BCCS">NV BCCS (tham khảo)</a>
-<a href="/mapping/PAYMENT">Mapping Payment</a>
-<a href="/chi-nhanh">Chi nhánh / Số dư đầu</a>
+<span class="sep"></span>
+<span class="grp">Nhập liệu</span>
+<a href="/nop-tien" class="{{'on' if request.path.startswith('/nop-tien')}}">Nhập tiền nộp</a>
+<span class="sep"></span>
+<span class="grp">Import</span>
+<a href="/nap-doanh-thu" class="{{'on' if request.path=='/nap-doanh-thu'}}">Nạp doanh thu</a>
+<a href="/sao-ke" class="{{'on' if request.path=='/sao-ke'}}">Sao kê NH</a>
+<span class="sep"></span>
+<span class="grp">Cấu hình</span>
+<a href="/chi-nhanh" class="{{'on' if request.path=='/chi-nhanh'}}">Chi nhánh / Số dư đầu</a>
 <a href="/erp" class="{{'on' if request.path=='/erp'}}">Đối tượng ERP</a>
-<a href="/bao-cao-erp">Báo cáo ERP</a>
+<a href="/mapping/PAYMENT" class="{{'on' if request.path=='/mapping/PAYMENT'}}">Mapping Payment</a>
+<a href="/mapping/BCCS" class="{{'on' if request.path=='/mapping/BCCS'}}">NV BCCS (tham khảo)</a>
 <span style="margin-left:auto;padding:12px 6px;color:#fff">🌐 <a href="/lang/en" style="display:inline;padding:4px;{{ 'font-weight:bold;text-decoration:underline' if LANG!='vi' }}">EN</a> | <a href="/lang/vi" style="display:inline;padding:4px;{{ 'font-weight:bold;text-decoration:underline' if LANG=='vi' }}">VI</a></span>
 </nav><main>
 {% for c,m in get_flashed_messages(with_categories=true) %}<div class="flash {{c}}">{{m}}</div>{% endfor %}
