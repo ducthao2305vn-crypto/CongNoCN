@@ -246,6 +246,26 @@ EN = {
     "User gạch nợ (cột M). Tự gợi ý theo mã BCxx trong user, hoặc theo Business center nếu user chỉ gạch nợ trong 1 BC. Lưu ý: 1 user có thể gạch nợ cho khách ở nhiều BC — công nợ vẫn tính cho chi nhánh của user.":
         "Collector user (column M). Suggested from the BCxx code in the user, or the Business center if the user collects in only one BC. Note: one user may collect for customers in several BCs — the receivable still belongs to the user's branch.",
     "Theo dõi": "Monitor", "Báo cáo ▾": "Reports ▾", "Cấu hình ▾": "Settings ▾", "Nhập liệu": "Entry", "Cấu hình": "Settings",
+    "Tuân thủ nộp tiền BCCS": "BCCS deposit compliance", "Tuân thủ nộp doanh thu BCCS": "BCCS deposit compliance",
+    "TUÂN THỦ NỘP DOANH THU BCCS": "BCCS DEPOSIT COMPLIANCE", "Từ ngày bán": "Sales from", "Đến ngày bán": "Sales to",
+    "Quy định: doanh thu bán ngày N phải nộp trước 10h ngày làm việc kế tiếp (bỏ qua Chủ nhật và": "Rule: sales of day D must be deposited before 10:00 on the next working day (skipping Sundays and",
+    "ngày lễ": "holidays", "Ngày lễ": "Holidays",
+    "). Tiền nộp của chi nhánh được trả cho số dư đầu kỳ rồi ngày bán cũ nhất trước (FIFO). Tiền nộp chỉ có ngày, không có giờ: nộp trong ngày hạn được coi là đúng hạn.":
+        "). Branch deposits pay the opening balance first, then the oldest sales day (FIFO). Deposits carry a date but no time: a deposit on the due date counts as on time.",
+    "Đúng hạn": "On time", "Nộp đủ nhưng trễ": "Paid late", "Quá hạn chưa nộp đủ": "Overdue, not fully paid", "Chưa đến hạn": "Not yet due",
+    "Không có doanh thu": "No sales", "Chủ nhật / ngày lễ": "Sunday / holiday", "Tổng hợp theo chi nhánh": "Summary by branch",
+    "(chi nhánh kém tuân thủ nhất ở trên)": "(least compliant branches first)", "Số ngày bán": "Sales days", "Nộp trễ": "Late",
+    "Quá hạn chưa nộp": "Overdue", "Tỷ lệ đúng hạn (ngày)": "On-time rate (days)", "Tỷ lệ đúng hạn (tiền)": "On-time rate (amount)",
+    "Tiền nộp trễ/thiếu": "Late/short amount", "Đang quá hạn": "Currently overdue", "Trễ tối đa": "Max delay",
+    "Ngày bán": "Sales day", "Hạn nộp": "Due date", "Nộp trong hạn": "Paid on time", "Trạng thái": "Status", "Nộp đủ ngày": "Fully paid on",
+    "Trễ": "Late", "Bảng theo ngày bán": "Matrix by sales day", "Tỷ lệ": "Rate",
+    "Ô cam ghi số ngày nộp trễ. Rê chuột lên ô để xem doanh thu, hạn nộp và số đã nộp trong hạn.": "Orange cells show days late. Hover a cell for revenue, due date and amount paid on time.",
+    "Ngày lễ và Chủ nhật không tính là ngày làm việc: doanh thu bán trước ngày nghỉ được nộp vào ngày làm việc kế tiếp. Ví dụ bán thứ Bảy → hạn nộp thứ Hai.":
+        "Holidays and Sundays are not working days: sales before a day off are due on the next working day. E.g. Saturday sales → due Monday.",
+    "Thêm ngày lễ, mỗi dòng 1 ngày:": "Add holidays, one per line:", "Ngày | Tên": "Date | Name", "(dán từ Excel được)": "(paste from Excel)",
+    "Thứ": "Weekday", "Đã lưu ngày lễ": "Holidays saved", "Ngày không hợp lệ": "Invalid date", " ngày": " days",
+    "T2": "Mon", "T3": "Tue", "T4": "Wed", "T5": "Thu", "T6": "Fri", "T7": "Sat", "CN": "Sun", "hạn": "due", "nộp trong hạn": "paid on time", "trễ": "late",
+    "Tỷ lệ đúng hạn (ngày) %": "On-time rate (days) %", "Tỷ lệ đúng hạn (tiền) %": "On-time rate (amount) %", "Trễ tối đa (ngày)": "Max delay (days)",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

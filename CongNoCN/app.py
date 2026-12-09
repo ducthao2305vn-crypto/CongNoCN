@@ -44,6 +44,11 @@ def set_lang(code):
     return redirect(request.referrer or url_for("home"))
 
 
+@app.template_filter("weekday")
+def weekday(s):
+    return date.fromisoformat(s).weekday()
+
+
 @app.template_filter("m")
 def money(v):
     if v is None:
@@ -733,6 +738,58 @@ def payment_unmark():
             con.execute("DELETE FROM deposits WHERE id=? AND amount<=0.005", (m["deposit_id"],))
     flash("Đã bỏ ghi nhận chuyển khoản của hóa đơn", "ok")
     return redirect(request.form.get("back") or url_for("payment_open"))
+
+
+# ------------------------------------------------------------------ Tuân thủ nộp tiền BCCS
+@app.route("/tuan-thu")
+def compliance():
+    d1 = request.args.get("d1") or date.today().replace(day=1).isoformat()
+    d2 = request.args.get("d2") or (date.today() - timedelta(days=1)).isoformat()
+    with db.connect() as con:
+        rows = ledger.compliance(con, d1, d2)
+        hol = ledger.holidays(con)
+    if request.args.get("xlsx"):
+        data = [[r["erp"], r["branch"], r["name"], r["n"], r["n_ok"], r["n_late"], r["n_over"],
+                 round(r["rate"], 1) if r["rate"] is not None else "", round(r["rate_amt"], 1) if r["rate_amt"] is not None else "",
+                 r["revenue"], r["late_amt"], r["overdue_now"], r["max_late"]] for r in rows]
+        data.append([])
+        data += [[r["erp"], r["branch"], x["day"], x["due"], x["amount"], x["paid_by_due"], x["status"],
+                  x["full_date"] or "", x["late_days"] or "", x["left"]] for r in rows for x in r["days"]]
+        return xlsx(f"TuanThu_BCCS_{d1}_{d2}.xlsx", f"TUÂN THỦ NỘP DOANH THU BCCS {d1} → {d2}",
+                    ["Mã ERP", "Mã CN", "Chi nhánh", "Số ngày bán", "Đúng hạn", "Nộp trễ", "Quá hạn chưa nộp",
+                     "Tỷ lệ đúng hạn (ngày) %", "Tỷ lệ đúng hạn (tiền) %", "Doanh thu", "Tiền nộp trễ/thiếu",
+                     "Đang quá hạn", "Trễ tối đa (ngày)"], data)
+    alldays = []
+    x = date.fromisoformat(d1)
+    while x <= date.fromisoformat(d2):
+        alldays.append(x.isoformat())
+        x += timedelta(days=1)
+    return render_template("compliance.html", rows=rows, d1=d1, d2=d2, alldays=alldays, hol=hol)
+
+
+@app.route("/ngay-le", methods=["GET", "POST"])
+def holidays_view():
+    with db.connect() as con:
+        if request.method == "POST":
+            f = request.form
+            if f.get("action") == "del":
+                con.execute("DELETE FROM holidays WHERE day=?", (f["day"],))
+            else:
+                for line in (f.get("days") or "").splitlines():
+                    parts = line.replace(";", "\t").replace(",", "\t").split("\t")
+                    if not parts[0].strip():
+                        continue
+                    try:
+                        dd = importers._to_date(parts[0].strip())
+                    except ValueError:
+                        flash(f"Ngày không hợp lệ: {parts[0]}", "err")
+                        continue
+                    con.execute("INSERT OR REPLACE INTO holidays(day,name) VALUES(?,?)",
+                                (dd, (parts[1] if len(parts) > 1 else f.get("name", "")).strip()))
+                flash("Đã lưu ngày lễ", "ok")
+            return redirect(url_for("holidays_view"))
+        rows = con.execute("SELECT * FROM holidays ORDER BY day DESC").fetchall()
+    return render_template("holidays.html", rows=rows)
 
 
 # ------------------------------------------------------------------ Sao kê ngân hàng (chỉ đối chiếu)

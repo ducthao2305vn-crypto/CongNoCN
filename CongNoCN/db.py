@@ -141,6 +141,11 @@ CREATE TABLE IF NOT EXISTS pay_match(
     deposit_id INTEGER NOT NULL,
     amount REAL NOT NULL
 );
+-- Ngày lễ: không tính là ngày làm việc khi xác định hạn nộp doanh thu BCCS (Chủ nhật luôn được bỏ qua)
+CREATE TABLE IF NOT EXISTS holidays(
+    day TEXT PRIMARY KEY,
+    name TEXT
+);
 CREATE TABLE IF NOT EXISTS settings(
     key TEXT PRIMARY KEY,
     value TEXT

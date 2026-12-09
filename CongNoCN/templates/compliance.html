@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block body %}
+<h2>Tuân thủ nộp doanh thu BCCS</h2>
+<div class="card"><form class="inline"><label>Từ ngày bán<input type="date" name="d1" value="{{d1}}"></label><label>Đến ngày bán<input type="date" name="d2" value="{{d2}}"></label>
+<button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form>
+<p class="muted">Quy định: doanh thu bán ngày N phải nộp trước 10h ngày làm việc kế tiếp (bỏ qua Chủ nhật và <a href="/ngay-le">ngày lễ</a>). Tiền nộp của chi nhánh được trả cho số dư đầu kỳ rồi ngày bán cũ nhất trước (FIFO). Tiền nộp chỉ có ngày, không có giờ: nộp trong ngày hạn được coi là đúng hạn.</p>
+<div class="legend"><span class="c OK">✓</span> Đúng hạn <span class="c LATE">T</span> Nộp đủ nhưng trễ <span class="c OVERDUE">!</span> Quá hạn chưa nộp đủ <span class="c PENDING">…</span> Chưa đến hạn <span class="c none"></span> Không có doanh thu <span class="c hol"></span> Chủ nhật / ngày lễ</div></div>
+<style>
+.legend{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px}
+.c{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:3px;font-size:11px;color:#fff;font-weight:bold}
+.c.OK{background:#27ae60}.c.LATE{background:#e67e22}.c.OVERDUE{background:#c0392b}.c.PENDING{background:#95a5a6}.c.none{background:#fff;border:1px solid #ddd}.c.hol{background:#eceff1;border:1px solid #ddd}
+table.mx td{padding:2px;text-align:center}table.mx th{font-size:11px;padding:3px 2px;text-align:center}table.mx th.hol{background:#d5dbe0;color:#888}
+.rate{font-weight:bold}.r-good{color:#1e8449}.r-mid{color:#b9770e}.r-bad{color:#c0392b}
+tr.det{display:none}tr.det.show{display:table-row}
+</style>
+<h3>Tổng hợp theo chi nhánh <span class="muted">(chi nhánh kém tuân thủ nhất ở trên)</span></h3>
+<table><tr><th>Mã ERP</th><th>Chi nhánh</th><th class="n">Số ngày bán</th><th class="n">Đúng hạn</th><th class="n">Nộp trễ</th><th class="n">Quá hạn chưa nộp</th><th class="n">Tỷ lệ đúng hạn (ngày)</th><th class="n">Tỷ lệ đúng hạn (tiền)</th><th class="n">Doanh thu</th><th class="n">Tiền nộp trễ/thiếu</th><th class="n">Đang quá hạn</th><th class="n">Trễ tối đa</th></tr>
+{% for r in rows %}{% set cls = 'r-good' if r.rate is not none and r.rate>=95 else ('r-mid' if r.rate is not none and r.rate>=80 else 'r-bad') %}
+<tr style="cursor:pointer" onclick="document.getElementById('d{{loop.index}}').classList.toggle('show')"><td><b>{{r.erp or '(chưa map ERP)'}}</b></td><td>▸ {{r.branch}} - {{r.name}}</td><td class="n">{{r.n}}</td><td class="n">{{r.n_ok}}</td><td class="n">{{r.n_late or ''}}</td><td class="n {{'bad' if r.n_over}}">{{r.n_over or ''}}</td>
+<td class="n rate {{cls}}">{{ '%.1f'|format(r.rate) ~ '%' if r.rate is not none else '' }}</td><td class="n">{{ '%.1f'|format(r.rate_amt) ~ '%' if r.rate_amt is not none else '' }}</td>
+<td class="n">{{r.revenue|m}}</td><td class="n">{{r.late_amt|m}}</td><td class="n {{'bad' if r.overdue_now>0.005}}">{{r.overdue_now|m}}</td><td class="n">{{ (r.max_late ~ ' ngày') if r.max_late else '' }}</td></tr>
+<tr class="det" id="d{{loop.index}}"><td></td><td colspan="11"><table><tr><th>Ngày bán</th><th>Hạn nộp</th><th class="n">Doanh thu</th><th class="n">Nộp trong hạn</th><th>Trạng thái</th><th>Nộp đủ ngày</th><th class="n">Trễ</th><th class="n">Còn nợ</th></tr>
+{% for x in r.days %}<tr><td>{{x.day}}</td><td>{{x.due}}</td><td class="n">{{x.amount|m}}</td><td class="n">{{x.paid_by_due|m}}</td><td><span class="c {{x.status}}">{{ {'OK':'✓','LATE':'T','OVERDUE':'!','PENDING':'…'}[x.status] }}</span> {{ {'OK':'Đúng hạn','LATE':'Nộp trễ','OVERDUE':'Quá hạn chưa nộp đủ','PENDING':'Chưa đến hạn'}[x.status] }}</td>
+<td>{{x.full_date or ''}}</td><td class="n">{{ (x.late_days ~ ' ngày') if x.late_days else '' }}</td><td class="n">{{x.left|m}}</td></tr>{% endfor %}</table></td></tr>{% endfor %}</table>
+<h3>Bảng theo ngày bán</h3>
+<div style="overflow-x:auto"><table class="mx"><tr><th style="text-align:left">Chi nhánh</th>{% for dd in alldays %}{% set wd = dd|weekday %}<th class="{{'hol' if wd==6 or dd in hol}}" title="{{dd}}">{{dd[8:]}}<br>{{ ['T2','T3','T4','T5','T6','T7','CN'][wd] }}</th>{% endfor %}<th>Tỷ lệ</th></tr>
+{% for r in rows %}{% set bd = {} %}{% for x in r.days %}{% set _ = bd.update({x.day: x}) %}{% endfor %}
+<tr><td style="text-align:left;white-space:nowrap"><b>{{r.erp}}</b> {{r.branch}}</td>{% for dd in alldays %}{% set x = bd.get(dd) %}
+<td>{% if x %}<span class="c {{x.status}}" title="{{dd}} · DT {{x.amount|m}} · hạn {{x.due}} · nộp trong hạn {{x.paid_by_due|m}}{{ ' · trễ ' ~ x.late_days ~ ' ngày' if x.late_days }}">{{ {'OK':'✓','LATE':x.late_days,'OVERDUE':'!','PENDING':'…'}[x.status] }}</span>{% else %}<span class="c {{'hol' if dd|weekday==6 or dd in hol else 'none'}}"></span>{% endif %}</td>{% endfor %}
+<td class="n rate">{{ '%.0f'|format(r.rate) ~ '%' if r.rate is not none else '' }}</td></tr>{% endfor %}</table></div>
+<p class="muted">Ô cam ghi số ngày nộp trễ. Rê chuột lên ô để xem doanh thu, hạn nộp và số đã nộp trong hạn.</p>
+{% endblock %}

@@ -20,6 +20,18 @@ def d(s):
     return date.fromisoformat(s)
 
 
+def holidays(con):
+    return {r[0] for r in con.execute("SELECT day FROM holidays")}
+
+
+def bccs_due(sale_day, hol):
+    """Hạn nộp doanh thu BCCS: ngày làm việc kế tiếp sau ngày bán (bỏ qua Chủ nhật và ngày lễ), trước 10h."""
+    x = d(sale_day) + timedelta(days=1)
+    while x.weekday() == 6 or x.isoformat() in hol:
+        x += timedelta(days=1)
+    return x.isoformat()
+
+
 def prev_day(s):
     return (d(s) - timedelta(days=1)).isoformat()
 
@@ -56,9 +68,9 @@ def load(con, service, upto):
     for o in con.execute("SELECT branch_code, as_of, amount FROM openings WHERE service=? AND as_of<=?",
                          (service, upto)):
         items[o["branch_code"]].append((o["as_of"], o["as_of"], o["amount"]))
-    lag = 1 if service == "BCCS" else 0
+    hol = holidays(con)
     for dt, br, amt in revenue_rows(con, service, upto):
-        due = (d(dt) + timedelta(days=lag)).isoformat()
+        due = bccs_due(dt, hol) if service == "BCCS" else dt
         items[br].append((dt, due, amt))
     for v in items.values():
         v.sort()
@@ -249,6 +261,7 @@ def staff_breakdown(con, service, d1, d2, branch_rows):
     if service == "PAYMENT":
         return _staff_payment(con, d1, d2, branch_rows)
     lag = 1 if service == "BCCS" else 0
+    hol = holidays(con)
     if service == "BCCS":
         q = (f"SELECT rev_date dt, {branch_expr('BCCS','r')} br, staff_code sc, MAX(staff_name) sn, SUM(amount) amt "
              "FROM bccs_rev r WHERE rev_date<=? GROUP BY dt, br, sc")
@@ -291,7 +304,7 @@ def staff_breakdown(con, service, d1, d2, branch_rows):
             paid_all -= pa
             s = st.setdefault(sc, {"code": sc, "name": names.get(sc, ""), "opening": 0.0, "rev": 0.0, "dep": 0.0,
                                    "closing": 0.0, "overdue": 0.0, "oldest": None})
-            due = (d(dt) + timedelta(days=lag)).isoformat()
+            due = bccs_due(dt, hol) if lag else dt
             if dt < d1:
                 s["opening"] += amt - pb
             else:
@@ -371,4 +384,92 @@ def bccs_staff_revenue(con, d1, d2, branch_rows):
         if abs(diff) > 0.005:
             lst.append({"code": "(Chênh lệch TH_CN / không có chi tiết NV)", "name": "", "rev": diff, "days": None})
         out[row["branch"]] = lst
+    return out
+
+
+
+def compliance(con, d1, d2, asof=None):
+    """Tuân thủ nộp doanh thu BCCS: mỗi ngày bán N phải nộp trước 10h ngày làm việc kế tiếp.
+
+    Tiền nộp của chi nhánh trả FIFO: số dư đầu kỳ trước, rồi doanh thu ngày bán cũ nhất.
+    Mỗi ngày bán được xếp: OK (nộp đủ trong hạn) / LATE (nộp đủ nhưng sau hạn) / OVERDUE (quá hạn chưa nộp đủ)
+    / PENDING (chưa đến hạn) .  (Tiền nộp chỉ có ngày, không có giờ: nộp trong ngày hạn được coi là đúng hạn.)
+    """
+    asof = asof or max(d2, date.today().isoformat())
+    hol = holidays(con)
+    names = branch_names(con)
+    emap = erp_of(con)
+    revs = defaultdict(list)
+    for dt, br, amt in revenue_rows(con, "BCCS", asof):
+        if amt > 0.005:
+            revs[br].append([dt, amt])
+    ops = {r["branch_code"]: (r["as_of"], r["amount"]) for r in con.execute(
+        "SELECT * FROM openings WHERE service='BCCS'")}
+    deps = defaultdict(list)
+    for r in con.execute("SELECT branch_code, dep_date, SUM(amount) a FROM deposits WHERE service='BCCS' "
+                         "AND dep_date<=? GROUP BY branch_code, dep_date ORDER BY dep_date", (asof,)):
+        deps[r["branch_code"]].append([r["dep_date"], r["a"]])
+    out = []
+    for br in sorted(set(revs) | set(deps) | set(ops)):
+        items = []
+        if br in ops and ops[br][1] > 0.005:
+            items.append({"day": ops[br][0], "due": ops[br][0], "amount": ops[br][1], "opening": True})
+        for dt, amt in sorted(revs.get(br, [])):
+            items.append({"day": dt, "due": bccs_due(dt, hol), "amount": amt, "opening": False})
+        for it in items:
+            it.update(paid=0.0, paid_by_due=0.0, full_date=None)
+        q = [list(x) for x in deps.get(br, [])]
+        k = 0
+        for it in items:                                   # FIFO
+            need = it["amount"]
+            while need > 0.005 and k < len(q):
+                take = min(need, q[k][1])
+                need -= take
+                q[k][1] -= take
+                it["paid"] += take
+                if q[k][0] <= it["due"]:
+                    it["paid_by_due"] += take
+                if need <= 0.005:
+                    it["full_date"] = q[k][0]
+                if q[k][1] <= 0.005:
+                    k += 1
+        days = []
+        for it in items:
+            if it["opening"] or not (d1 <= it["day"] <= d2):
+                continue
+            short = it["amount"] - it["paid_by_due"]
+            if short <= 0.005:
+                st = "OK"
+            elif it["due"] >= asof and it["full_date"] is None:
+                st = "PENDING"
+            elif it["full_date"]:
+                st = "LATE"
+            else:
+                st = "OVERDUE"
+            late_days = None
+            if st == "LATE":
+                late_days = (d(it["full_date"]) - d(it["due"])).days
+            elif st == "OVERDUE":
+                late_days = (d(asof) - d(it["due"])).days
+            days.append({**it, "status": st, "short": short, "late_days": late_days,
+                         "left": it["amount"] - it["paid"]})
+        if not days:
+            continue
+        judged = [x for x in days if x["status"] != "PENDING"]
+        n_ok = sum(1 for x in judged if x["status"] == "OK")
+        amt_j = sum(x["amount"] for x in judged)
+        out.append({
+            "branch": br, "name": names.get(br, br), "erp": emap.get(br, ("", ""))[0], "days": days,
+            "n": len(judged), "n_ok": n_ok, "n_late": sum(1 for x in judged if x["status"] == "LATE"),
+            "n_over": sum(1 for x in judged if x["status"] == "OVERDUE"),
+            "rate": (n_ok / len(judged) * 100) if judged else None,
+            "rate_amt": (sum(x["paid_by_due"] for x in judged) / amt_j * 100) if amt_j > 0.005 else None,
+            "revenue": sum(x["amount"] for x in days),
+            "late_amt": sum(x["short"] for x in judged if x["status"] in ("LATE", "OVERDUE")),
+            "overdue_now": sum(x["left"] for x in judged if x["status"] == "OVERDUE"),
+            "max_late": max([x["late_days"] or 0 for x in judged] or [0]),
+            "avg_late": (sum(x["late_days"] for x in judged if x["late_days"]) /
+                         max(1, sum(1 for x in judged if x["late_days"]))),
+        })
+    out.sort(key=lambda r: (r["rate"] is None, r["rate"] if r["rate"] is not None else 0, -r["overdue_now"]))
     return out
