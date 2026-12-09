@@ -30,6 +30,11 @@ kbd{background:#eee;border:1px solid #bbb;border-radius:3px;padding:0 4px;font-s
 nút <b>Chép</b> ở mỗi dòng: lấy lại chi nhánh, ngân hàng, dịch vụ, ghi chú — chỉ cần sửa ngày và số tiền ·
 chi nhánh chỉ hiện các đơn vị đang BẬT cho dịch vụ (<a href="/chi-nhanh#cfg">cấu hình</a>) ·
 <a href="#" onclick="document.getElementById('bulk').open=true;return false">Nhập nhiều dòng / dán từ Excel</a></div>
+<form method="post" action="/nop-tien/import" enctype="multipart/form-data" class="inline" style="margin-top:8px">
+<label>Import file (.xlsx/.xls/.csv): Ngày | Chi nhánh | Số tiền | Ngân hàng | Dịch vụ | Ghi chú<input type="file" name="file" accept=".xlsx,.xls,.csv" required></label>
+<label>NH mặc định (nếu file trống)<select name="bank"><option value="">--</option>{% for x in BANKS %}<option>{{x}}</option>{% endfor %}</select></label>
+<label>DV mặc định<select name="service"><option value="">--</option>{% for x in SERVICES %}<option>{{x}}</option>{% endfor %}</select></label>
+<button>Import</button><a class="btn g" href="/nop-tien/mau">Tải file mẫu</a></form>
 <details id="bulk" style="margin-top:8px"><summary><b>Nhập nhiều dòng (dán từ Excel)</b></summary>
 <p class="muted">Mỗi dòng: <b>Ngày | Chi nhánh | Số tiền | Ngân hàng | Dịch vụ | Ghi chú</b> (copy các cột từ Excel rồi dán, cách nhau bằng Tab). Bỏ trống Ngày/Ngân hàng/Dịch vụ → lấy theo ô nhập phía trên.</p>
 <textarea id="bulk_txt" placeholder="01/12/2026	BC01	1250	BNU	BCCS	ghi chú"></textarea><br><button onclick="bulk()">Lưu tất cả</button> <span id="bulk_msg"></span></details>

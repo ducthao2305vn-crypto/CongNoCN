@@ -176,6 +176,83 @@ def deposits():
                                today=today(), bank=a.get("bank", ""), service=a.get("service", ""))
 
 
+@app.get("/nop-tien/mau")
+def deposit_template():
+    return xlsx("Mau_NhapTienNop.xlsx", "MẪU NHẬP TIỀN NỘP (từ dòng 4; Ngày dd/mm/yyyy; Chi nhánh = mã; Ngân hàng: "
+                + ", ".join(db.BANKS) + "; Dịch vụ: BCCS/PAYMENT)",
+                ["Ngày nộp", "Chi nhánh", "Số tiền", "Ngân hàng", "Dịch vụ", "Ghi chú"],
+                [["01/12/2026", "BC01", 1250.0, "BNU", "BCCS", "ví dụ - xóa dòng này"]])
+
+
+@app.post("/nop-tien/import")
+def deposit_import():
+    """Nạp tiền nộp từ file Excel/CSV. Nhận dạng cột theo tiêu đề, không có tiêu đề thì theo thứ tự mẫu."""
+    fs = request.files.get("file")
+    if not fs or not fs.filename:
+        flash("Chưa chọn file", "err")
+        return redirect(url_for("deposits"))
+    ext = os.path.splitext(fs.filename)[1].lower()
+    with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as t:
+        fs.save(t.name)
+        path = t.name
+    try:
+        if ext == ".csv":
+            import csv as _csv
+            txt = open(path, "rb").read().decode("utf-8-sig", errors="replace")
+            rows = list(_csv.reader(txt.splitlines(), delimiter=";" if txt.count(";") > txt.count(",") else ","))
+        else:
+            rows = next(iter(importers.read_workbook(path).values()))
+    except Exception as e:  # noqa: BLE001
+        flash(f"Lỗi đọc file: {e}", "err")
+        return redirect(url_for("deposits"))
+    finally:
+        os.unlink(path)
+    keys = {"date": ("ngày", "date"), "branch": ("chi nhánh", "branch", "mã cn", "đơn vị"),
+            "amount": ("số tiền", "amount", "tiền"), "bank": ("ngân hàng", "bank"),
+            "service": ("dịch vụ", "service"), "note": ("ghi chú", "note", "diễn giải")}
+    cols, start = {}, 0
+    for i, r in enumerate(rows[:15]):
+        low = [str(c).strip().lower() for c in r]
+        found = {}
+        for k, names in keys.items():
+            for j, c in enumerate(low):
+                if c and any(c.startswith(n) for n in names) and j not in found.values():
+                    found[k] = j
+                    break
+        if {"date", "branch", "amount"} <= set(found):
+            cols, start = found, i + 1
+            break
+    if not cols:
+        cols = {"date": 0, "branch": 1, "amount": 2, "bank": 3, "service": 4, "note": 5}
+    g = lambda r, k: (r[cols[k]] if k in cols and cols[k] < len(r) else "")
+    ok, errs = 0, []
+    defbank, defsvc = request.form.get("bank") or "", request.form.get("service") or ""
+    with db.connect() as con:
+        for n, r in enumerate(rows[start:], start=start + 1):
+            if not str(g(r, "amount")).strip() and not str(g(r, "branch")).strip():
+                continue
+            if "xóa dòng này" in str(g(r, "note")):
+                continue
+            dt = g(r, "date")
+            if isinstance(dt, float):                    # ngày dạng số của Excel
+                import xlrd
+                dt = xlrd.xldate.xldate_as_datetime(dt, 0).strftime("%Y-%m-%d")
+            elif hasattr(dt, "strftime"):
+                dt = dt.strftime("%Y-%m-%d")
+            item = {"dep_date": dt, "branch_code": g(r, "branch"), "amount": g(r, "amount"),
+                    "bank": str(g(r, "bank")).strip() or defbank, "service": str(g(r, "service")).strip() or defsvc,
+                    "note": g(r, "note")}
+            _, err = _save_deposit(con, item)
+            if err:
+                errs.append(f"Dòng {n}: {err}")
+            else:
+                ok += 1
+    flash(f"Import tiền nộp: lưu {ok} dòng, lỗi {len(errs)} dòng", "ok" if not errs else "err")
+    for e in errs[:30]:
+        flash(e, "err")
+    return redirect(url_for("deposits"))
+
+
 @app.post("/nop-tien/<int:i>/xoa")
 def deposit_delete(i):
     with db.connect() as con:
