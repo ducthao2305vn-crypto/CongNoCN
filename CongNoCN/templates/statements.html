@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block body %}
+<h2>Sao kê ngân hàng <span class="muted">— chỉ dùng để đối chiếu với tiền nộp nhập tay, không làm giảm công nợ</span></h2>
+<div class="card"><form method="post" enctype="multipart/form-data" class="inline"><input type="hidden" name="action" value="upload">
+<label>File sao kê (BNU *_CMOV.csv, BNCTL account-…-statement.csv, MANDIRI Acc_Statement_….xls) — chọn được nhiều file<input type="file" name="file" multiple required accept=".csv,.xls,.xlsx"></label><button>Nạp sao kê</button></form>
+<p class="muted">Nạp lại sao kê trùng ngày không bị nhân đôi (giao dịch đã có sẽ bỏ qua). Tài khoản mới được tự thêm: ngân hàng đoán theo định dạng file, THU/CHI đoán theo số giao dịch thu/chi — kiểm tra ở bảng dưới.</p></div>
+{% if results %}<table><tr><th>File</th><th>Tài khoản</th><th>NH</th><th>Loại TK</th><th class="n">Giao dịch</th><th class="n">Mới</th><th class="n">Đã có</th><th class="n">Tổng tiền vào</th></tr>
+{% for r in results %}<tr><td>{{r.file}}</td>{% if r.ok %}<td>{{r.account}}</td><td>{{r.bank}}</td><td>{{r.purpose}}</td><td class="n">{{r.n}}</td><td class="n">{{r.new}}</td><td class="n">{{r.dup}}</td><td class="n">{{r.credit|m}}</td>{% else %}<td colspan="7" class="bad">LỖI: {{r.err}}</td>{% endif %}</tr>{% endfor %}</table>{% endif %}
+<h3>Tài khoản ngân hàng</h3>
+<p class="muted"><b>Chuyên thu</b>: tiền vào mặc định là doanh thu (DT). <b>Chuyên chi</b>: tiền vào mặc định là <b>Chờ xác nhận</b> — có thể nhân viên nộp nhầm doanh thu; kế toán chọn "Doanh thu" (nộp nhầm, vẫn đối chiếu) hoặc "Nội bộ" (chuyển quỹ, hoàn tiền…). Diễn giải có chữ fund transfer / charges / comissão / interest… tự xếp Nội bộ.</p>
+<table><tr><th>Số TK</th><th>Ngân hàng</th><th>Loại</th><th>Tên gợi nhớ</th><th>Giao dịch</th><th>Từ → đến</th><th class="n">Chờ xác nhận</th><th></th></tr>
+{% for a in accs %}<tr><form method="post"><input type="hidden" name="action" value="account"><input type="hidden" name="account_no" value="{{a.account_no}}">
+<td><a href="?acc={{a.account_no}}&d1={{d1}}&d2={{d2}}">{{a.account_no}}</a></td>
+<td><select name="bank">{% for x in BANKS %}<option {{'selected' if x==a.bank}}>{{x}}</option>{% endfor %}</select></td>
+<td><select name="purpose"><option value="THU" {{'selected' if a.purpose=='THU'}}>Chuyên thu</option><option value="CHI" {{'selected' if a.purpose=='CHI'}}>Chuyên chi</option></select></td>
+<td><input name="name" value="{{a.name or ''}}"></td><td class="n">{{a.n}}</td><td>{{a.dmin or ''}} → {{a.dmax or ''}}</td><td class="n {{'bad' if a.cho}}">{{a.cho|m}}</td><td><button>Lưu</button></td></form></tr>{% endfor %}</table>
+<h3>Giao dịch</h3>
+<form class="inline"><label>Từ<input type="date" name="d1" value="{{d1}}"></label><label>Đến<input type="date" name="d2" value="{{d2}}"></label>
+<label>Tài khoản<select name="acc"><option value="">Tất cả</option>{% for a in accs %}<option value="{{a.account_no}}" {{'selected' if a.account_no==acc}}>{{a.bank}} {{a.account_no}} ({{a.purpose}})</option>{% endfor %}</select></label>
+<label>Loại<select name="cls"><option value="">Tất cả tiền vào</option>{% for k,v in CLS.items() %}<option value="{{k}}" {{'selected' if k==cls}}>{{v}}</option>{% endfor %}<option value="OUT" {{'selected' if cls=='OUT'}}>Tiền ra (chi)</option></select></label><button>Lọc</button></form>
+<form method="post"><input type="hidden" name="action" value="cls">
+<table><tr><th>Ngày</th><th>NH</th><th>TK</th><th>Diễn giải</th><th class="n">Tiền vào</th><th class="n">Tiền ra</th><th>Phân loại</th><th>Chi nhánh nộp (tùy chọn)</th></tr>
+{% for t in txs %}<tr style="{{'background:#fff4e5' if t.cls=='CHO'}}"><td>{{t.tx_date}}</td><td>{{t.bank}}</td><td>{{t.account_no}} <span class="muted">{{t.purpose}}</span></td><td style="max-width:420px">{{t.description}} <span class="muted">{{t.ref}}</span></td>
+<td class="n">{{t.credit|m}}</td><td class="n">{{t.debit|m}}</td>
+<td>{% if t.credit>0 %}<select name="c__{{t.id}}">{% for k,v in CLS.items() %}<option value="{{k}}" {{'selected' if k==t.cls}}>{{v}}</option>{% endfor %}</select>{% if t.cls_manual %} <span class="muted">✎</span>{% endif %}{% endif %}</td>
+<td>{% if t.credit>0 %}<select name="b__{{t.id}}"><option value="">--</option>{% for b in branches %}<option value="{{b.code}}" {{'selected' if b.code==t.branch_code}}>{{b.code}}</option>{% endfor %}</select>{% endif %}</td></tr>{% endfor %}</table>
+{% if txs %}<button>Lưu phân loại</button>{% endif %}</form>
+{% endblock %}

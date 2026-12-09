@@ -1,0 +1,288 @@
+"""Sao kê ngân hàng: nạp file, phân loại giao dịch, đối chiếu với tiền nộp nhập tay.
+
+Chỉ dùng để ĐỐI CHIẾU, không làm giảm công nợ.
+
+Định dạng hỗ trợ (tự nhận dạng):
+  A. "account-<số TK>-statement-....csv" (dấu phẩy): Date,Beneficiary,Transaction ID,Description,Credit,Debit,Balance
+  B. "..._CMOV.csv" (dấu chấm phẩy, tiếng Bồ Đào Nha): Movement date;Value date;Movement description;;Amount;Balance
+  C. File Excel/CSV bất kỳ có các cột ngày / diễn giải / ghi có (credit) / ghi nợ (debit) (dự phòng cho MANDIRI...)
+
+Phân loại tiền vào (credit):
+  DT   = doanh thu chi nhánh nộp  → dùng để đối chiếu
+  NB   = nội bộ / không phải doanh thu (chuyển quỹ, lãi, hoàn tiền...) → bỏ qua
+  CHO  = chờ xác nhận: tiền vào TÀI KHOẢN CHUYÊN CHI (có thể nhân viên nộp nhầm) → người dùng chọn DT hoặc NB
+"""
+import csv
+import hashlib
+import io
+import re
+from datetime import datetime
+
+CLASSES = {"DT": "Doanh thu", "NB": "Nội bộ / không tính", "CHO": "Chờ xác nhận"}
+# diễn giải có các từ này coi là nội bộ / không phải doanh thu
+INTERNAL_KW = ["fund transfer", "interest", "juro", "charges", "comiss", "fee", "reversal", "estorno",
+               "account transfer"]
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS bank_accounts(
+    account_no TEXT PRIMARY KEY,
+    bank TEXT NOT NULL,
+    purpose TEXT NOT NULL DEFAULT 'THU',      -- THU: chuyên thu | CHI: chuyên chi
+    name TEXT
+);
+CREATE TABLE IF NOT EXISTS bank_tx(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid TEXT UNIQUE,                           -- chống trùng khi nạp lại sao kê chồng ngày
+    account_no TEXT NOT NULL,
+    tx_date TEXT NOT NULL,
+    ref TEXT, description TEXT,
+    credit REAL NOT NULL DEFAULT 0,
+    debit REAL NOT NULL DEFAULT 0,
+    balance REAL,
+    cls TEXT,                                  -- DT / NB / CHO (chỉ với credit)
+    cls_manual INTEGER NOT NULL DEFAULT 0,
+    branch_code TEXT,                          -- chi nhánh nộp (không bắt buộc, giúp đối chiếu)
+    note TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_btx ON bank_tx(tx_date, account_no);
+"""
+
+
+def init(con):
+    con.executescript(SCHEMA)
+
+
+# ------------------------------------------------------------------ đọc file
+def _num(s):
+    s = str(s or "").replace("USD", "").replace(",", "").replace(" ", "").strip()
+    try:
+        return float(s) if s else 0.0
+    except ValueError:
+        return 0.0
+
+
+def _date(s):
+    s = str(s).strip()
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d/%m/%Y %H:%M", "%d.%m.%Y"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    raise ValueError(f"ngày không hợp lệ '{s}'")
+
+
+def _text(raw):
+    for enc in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            pass
+    return raw.decode("latin-1", errors="replace")
+
+
+def parse(raw, filename=""):
+    """Trả về {account, bank_guess, rows:[{date, ref, desc, credit, debit, balance}]}"""
+    if filename.lower().endswith((".xls", ".xlsx")):
+        return _parse_excel(raw, filename)
+    text = _text(raw)
+    first = text.splitlines()[0] if text else ""
+    if first.startswith("Name,Account"):
+        return _parse_a(text)
+    if first.startswith("Movements") or "Movement date" in text:
+        return _parse_b(text)
+    return _parse_generic(list(csv.reader(io.StringIO(text), delimiter=";" if text.count(";") > text.count(",") else ",")))
+
+
+def _parse_a(text):
+    lines = list(csv.reader(io.StringIO(text)))
+    account = lines[1][1].strip()
+    rows, in_tx = [], False
+    for ln in lines:
+        if ln[:2] == ["Date", "Beneficiary"]:
+            in_tx = True
+            continue
+        if in_tx and ln and re.match(r"\d{4}-\d{2}-\d{2}", ln[0]):
+            rows.append({"date": _date(ln[0][:10]), "ref": ln[2], "desc": f"{ln[3]} | {ln[1]}",
+                         "credit": _num(ln[4]), "debit": abs(_num(ln[5])), "balance": _num(ln[6])})
+    # định dạng này (số TK 2100...) là sao kê BNCTL
+    return {"account": account, "bank_guess": "BNCTL", "rows": rows}
+
+
+def _parse_b(text):
+    lines = list(csv.reader(io.StringIO(text), delimiter=";"))
+    account = next((ln[3].strip() for ln in lines if ln and ln[0].strip() == "Source account"), "")
+    rows, in_tx = [], False
+    for ln in lines:
+        if ln and ln[0].strip() == "Movement date":
+            in_tx = True
+            continue
+        if in_tx and ln and re.match(r"\d{2}/\d{2}/\d{4}", ln[0]):
+            amt = _num(ln[4])
+            rows.append({"date": _date(ln[0]), "ref": "", "desc": ln[2].strip(),
+                         "credit": amt if amt > 0 else 0.0, "debit": -amt if amt < 0 else 0.0,
+                         "balance": _num(ln[5])})
+    # sao kê "Movements / Depósitos à Ordem" là định dạng của BNU
+    return {"account": account, "bank_guess": "BNU", "rows": rows}
+
+
+def _parse_excel(raw, filename):
+    import os
+    import tempfile
+    from importers import read_workbook
+    with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(filename)[1]) as t:
+        t.write(raw)
+        p = t.name
+    try:
+        rows = next(iter(read_workbook(p).values()))
+    finally:
+        os.unlink(p)
+    return _parse_generic([[str(c) for c in r] for r in rows])
+
+
+def _parse_generic(lines):
+    """Tìm dòng tiêu đề có cột ngày + credit/debit (hoặc amount)."""
+    hdr, cols = None, {}
+    for i, ln in enumerate(lines[:40]):
+        low = [c.strip().lower() for c in ln]
+        if any("date" in c or "tanggal" in c or "ngày" in c for c in low) and \
+                any(k in c for c in low for k in ("credit", "kredit", "amount", "ghi có", "debit")):
+            hdr = i
+            for j, c in enumerate(low):
+                if "date" in c or "tanggal" in c or "ngày" in c:
+                    cols.setdefault("date", j)
+                elif any(k in c for k in ("desc", "remark", "keterangan", "diễn giải", "narrative")):
+                    cols.setdefault("desc", j)
+                elif any(k in c for k in ("credit", "kredit", "ghi có")):
+                    cols.setdefault("credit", j)
+                elif any(k in c for k in ("debit", "ghi nợ")):
+                    cols.setdefault("debit", j)
+                elif "amount" in c or "jumlah" in c:
+                    cols.setdefault("amount", j)
+                elif "balance" in c or "saldo" in c:
+                    cols.setdefault("balance", j)
+                elif "ref" in c or "id" == c:
+                    cols.setdefault("ref", j)
+            break
+    if hdr is None:
+        raise ValueError("Không nhận dạng được định dạng sao kê (cần cột ngày và credit/debit)")
+    acc = ""
+    for ln in lines[:hdr]:
+        for c in ln:
+            m = re.search(r"\b\d{8,16}\b", c)
+            if m:
+                acc = m.group(0)
+                break
+        if acc:
+            break
+    g = lambda ln, k: ln[cols[k]] if k in cols and cols[k] < len(ln) else ""
+    rows = []
+    for ln in lines[hdr + 1:]:
+        try:
+            dt = _date(g(ln, "date").strip().split(" ")[0])
+        except ValueError:
+            continue
+        if "amount" in cols and "credit" not in cols:
+            a = _num(g(ln, "amount"))
+            cr, db = (a, 0.0) if a > 0 else (0.0, -a)
+        else:
+            cr, db = _num(g(ln, "credit")), abs(_num(g(ln, "debit")))
+        rows.append({"date": dt, "ref": g(ln, "ref"), "desc": g(ln, "desc"), "credit": cr, "debit": db,
+                     "balance": _num(g(ln, "balance")) if "balance" in cols else None})
+    return {"account": acc or "KHONG_RO", "bank_guess": "MANDIRI", "rows": rows}
+
+
+# ------------------------------------------------------------------ nạp
+def import_statement(con, raw, filename, bank_override=None):
+    p = parse(raw, filename)
+    acc = p["account"]
+    a = con.execute("SELECT * FROM bank_accounts WHERE account_no=?", (acc,)).fetchone()
+    if not a:
+        cr = sum(1 for r in p["rows"] if r["credit"] > 0)
+        dr = sum(1 for r in p["rows"] if r["debit"] > 0)
+        purpose = "CHI" if dr > cr else "THU"           # đoán: TK nhiều giao dịch chi hơn thu = chuyên chi
+        con.execute("INSERT INTO bank_accounts(account_no,bank,purpose) VALUES(?,?,?)",
+                    (acc, bank_override or p["bank_guess"], purpose))
+        a = con.execute("SELECT * FROM bank_accounts WHERE account_no=?", (acc,)).fetchone()
+    new = dup = 0
+    seen = {}
+    for r in p["rows"]:
+        key = f"{acc}|{r['date']}|{r['ref']}|{r['desc']}|{r['credit']}|{r['debit']}|{r['balance']}"
+        seen[key] = seen.get(key, 0) + 1          # 2 dòng giống hệt trong cùng file vẫn giữ cả 2
+        uid = hashlib.sha1(f"{key}|{seen[key]}".encode()).hexdigest()
+        cls = classify(r, a["purpose"]) if r["credit"] > 0 else None
+        cur = con.execute("INSERT OR IGNORE INTO bank_tx(uid,account_no,tx_date,ref,description,credit,debit,balance,cls) "
+                          "VALUES(?,?,?,?,?,?,?,?,?)",
+                          (uid, acc, r["date"], r["ref"], r["desc"], r["credit"], r["debit"], r["balance"], cls))
+        if cur.rowcount:
+            new += 1
+        else:
+            dup += 1
+    return {"account": acc, "bank": a["bank"], "purpose": a["purpose"], "new": new, "dup": dup,
+            "credit": sum(r["credit"] for r in p["rows"]), "n": len(p["rows"])}
+
+
+def classify(r, purpose):
+    d = (r["desc"] or "").lower()
+    if any(k in d for k in INTERNAL_KW):
+        return "NB"
+    return "DT" if purpose == "THU" else "CHO"
+
+
+def reclassify_account(con, acc):
+    """Đổi THU/CHI của TK: phân loại lại các giao dịch chưa được người dùng chọn tay."""
+    a = con.execute("SELECT purpose FROM bank_accounts WHERE account_no=?", (acc,)).fetchone()
+    for t in con.execute("SELECT id, description FROM bank_tx WHERE account_no=? AND credit>0 AND cls_manual=0",
+                         (acc,)).fetchall():
+        con.execute("UPDATE bank_tx SET cls=? WHERE id=?", (classify({"desc": t["description"]}, a["purpose"]), t["id"]))
+
+
+# ------------------------------------------------------------------ đối chiếu
+def reconcile(con, d1, d2, tol_days=3):
+    """So sánh tiền nộp nhập tay (deposits) với tiền vào sao kê phân loại DT, theo ngân hàng.
+
+    Ghép từng dòng: cùng ngân hàng, cùng số tiền (±0.01), lệch ngày ≤ tol_days (ưu tiên gần ngày nhất).
+    """
+    from datetime import date as _d
+    deps = [dict(r) for r in con.execute(
+        "SELECT d.*, b.name bname FROM deposits d LEFT JOIN branches b ON b.code=d.branch_code "
+        "WHERE dep_date BETWEEN ? AND ? ORDER BY dep_date, id", (d1, d2))]
+    txs = [dict(r) for r in con.execute(
+        "SELECT t.*, a.bank, a.purpose FROM bank_tx t JOIN bank_accounts a ON a.account_no=t.account_no "
+        "WHERE t.credit>0 AND t.tx_date BETWEEN ? AND ? ORDER BY t.tx_date, t.id", (d1, d2))]
+    dt_tx = [t for t in txs if t["cls"] == "DT"]
+    used = set()
+    for dp in deps:
+        best = None
+        for t in dt_tx:
+            if t["id"] in used or t["bank"] != dp["bank"] or abs(t["credit"] - dp["amount"]) > 0.01:
+                continue
+            gap = abs((_d.fromisoformat(t["tx_date"]) - _d.fromisoformat(dp["dep_date"])).days)
+            if gap <= tol_days and (best is None or gap < best[0]):
+                best = (gap, t)
+        if best:
+            used.add(best[1]["id"])
+            dp["match"] = best[1]
+        else:
+            dp["match"] = None
+    unmatched_tx = [t for t in dt_tx if t["id"] not in used]
+    banks = sorted({d["bank"] for d in deps} | {t["bank"] for t in txs})
+    by_bank = []
+    for b in banks:
+        md = [d for d in deps if d["bank"] == b]
+        mt = [t for t in dt_tx if t["bank"] == b]
+        by_bank.append({"bank": b, "manual": sum(d["amount"] for d in md), "stmt": sum(t["credit"] for t in mt),
+                        "n_manual": len(md), "n_stmt": len(mt),
+                        "matched": sum(1 for d in md if d["match"]),
+                        "cho": sum(t["credit"] for t in txs if t["bank"] == b and t["cls"] == "CHO"),
+                        "has_stmt": con.execute("SELECT 1 FROM bank_accounts WHERE bank=? LIMIT 1", (b,)).fetchone()
+                        is not None})
+    days = {}
+    for d in deps:
+        days.setdefault((d["dep_date"], d["bank"]), [0.0, 0.0])[0] += d["amount"]
+    for t in dt_tx:
+        days.setdefault((t["tx_date"], t["bank"]), [0.0, 0.0])[1] += t["credit"]
+    day_rows = [{"date": k[0], "bank": k[1], "manual": v[0], "stmt": v[1], "diff": v[0] - v[1]}
+                for k, v in sorted(days.items())]
+    pending = [t for t in txs if t["cls"] == "CHO"]
+    return {"by_bank": by_bank, "days": day_rows, "unmatched_dep": [d for d in deps if not d["match"]],
+            "unmatched_tx": unmatched_tx, "pending": pending, "matched": [d for d in deps if d["match"]]}

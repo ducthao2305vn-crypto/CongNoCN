@@ -162,6 +162,8 @@ def connect():
 def init_db():
     with connect() as con:
         con.executescript(SCHEMA)
+        import bank
+        bank.init(con)
         cols = [r[1] for r in con.execute("PRAGMA table_info(branches)")]
         if "erp_code" not in cols:        # nâng cấp CSDL cũ
             con.execute("ALTER TABLE branches ADD COLUMN erp_code TEXT")

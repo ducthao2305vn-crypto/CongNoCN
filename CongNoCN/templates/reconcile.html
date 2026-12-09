@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block body %}
+<h2>Đối chiếu tiền nộp nhập tay ↔ sao kê ngân hàng</h2>
+<div class="card"><form class="inline"><label>Từ<input type="date" name="d1" value="{{d1}}"></label><label>Đến<input type="date" name="d2" value="{{d2}}"></label>
+<label>Lệch ngày tối đa<input type="number" name="tol" value="{{tol}}" min="0" max="10" style="width:60px"></label><button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel chênh lệch</button></form>
+<p class="muted">Ghép từng khoản: cùng ngân hàng, cùng số tiền, lệch ngày ≤ {{tol}} ngày. Chỉ tính tiền vào đã phân loại <b>Doanh thu</b>. Kết quả chỉ để kiểm tra, không thay đổi công nợ.</p></div>
+<h3>Tổng hợp theo ngân hàng</h3>
+<table><tr><th>Ngân hàng</th><th class="n">Nhập tay</th><th class="n">Sao kê (DT)</th><th class="n">Chênh lệch</th><th class="n">Số khoản nhập tay</th><th class="n">Đã khớp</th><th class="n">Số GD sao kê</th><th class="n">TK chi – chờ xác nhận</th></tr>
+{% for b in rc.by_bank %}<tr><td>{{b.bank}}{% if not b.has_stmt %} <span class="muted">(chưa có sao kê)</span>{% endif %}</td><td class="n">{{b.manual|m}}</td><td class="n">{{b.stmt|m}}</td><td class="n {{'bad' if (b.manual-b.stmt)|abs>0.01 else 'ok'}}">{{(b.manual-b.stmt)|m}}</td>
+<td class="n">{{b.n_manual}}</td><td class="n">{{b.matched}}</td><td class="n">{{b.n_stmt}}</td><td class="n {{'bad' if b.cho}}">{{b.cho|m}}</td></tr>{% endfor %}</table>
+<h3 class="bad">Nhập tay nhưng KHÔNG thấy trên sao kê ({{rc.unmatched_dep|length}})</h3>
+<table><tr><th>Ngày</th><th>NH</th><th>Chi nhánh</th><th>DV</th><th class="n">Số tiền</th><th>Ghi chú</th><th></th></tr>
+{% for d in rc.unmatched_dep %}<tr><td>{{d.dep_date}}</td><td>{{d.bank}}</td><td>{{d.branch_code}} - {{d.bname}}</td><td>{{d.service}}</td><td class="n">{{d.amount|m}}</td><td>{{d.note or ''}}</td><td><a href="/nop-tien?edit={{d.id}}&day={{d.dep_date}}">sửa</a></td></tr>{% endfor %}</table>
+<h3 class="bad">Có trên sao kê nhưng CHƯA nhập tay ({{rc.unmatched_tx|length}})</h3>
+<table><tr><th>Ngày</th><th>NH</th><th>TK</th><th>Diễn giải</th><th class="n">Số tiền</th><th></th></tr>
+{% for t in rc.unmatched_tx %}<tr><td>{{t.tx_date}}</td><td>{{t.bank}}</td><td>{{t.account_no}} <span class="muted">{{t.purpose}}</span></td><td>{{t.description}}</td><td class="n">{{t.credit|m}}</td>
+<td><a href="/nop-tien?day={{t.tx_date}}&bank={{t.bank}}">nhập</a> · <a href="/sao-ke?acc={{t.account_no}}&d1={{t.tx_date}}&d2={{t.tx_date}}">phân loại</a></td></tr>{% endfor %}</table>
+{% if rc.pending %}<h3>Tiền vào TK chuyên chi – chờ xác nhận ({{rc.pending|length}})</h3>
+<p class="muted">Chưa tính vào đối chiếu. Nếu là doanh thu nhân viên nộp nhầm → vào Sao kê NH chọn "Doanh thu".</p>
+<table><tr><th>Ngày</th><th>NH</th><th>TK</th><th>Diễn giải</th><th class="n">Số tiền</th><th></th></tr>
+{% for t in rc.pending %}<tr style="background:#fff4e5"><td>{{t.tx_date}}</td><td>{{t.bank}}</td><td>{{t.account_no}}</td><td>{{t.description}}</td><td class="n">{{t.credit|m}}</td><td><a href="/sao-ke?acc={{t.account_no}}&cls=CHO&d1={{d1}}&d2={{d2}}">xác nhận</a></td></tr>{% endfor %}</table>{% endif %}
+<h3>Theo ngày</h3>
+<table><tr><th>Ngày</th><th>NH</th><th class="n">Nhập tay</th><th class="n">Sao kê (DT)</th><th class="n">Chênh lệch</th></tr>
+{% for r in rc.days %}<tr><td>{{r.date}}</td><td>{{r.bank}}</td><td class="n">{{r.manual|m}}</td><td class="n">{{r.stmt|m}}</td><td class="n {{'bad' if r.diff|abs>0.01 else 'ok'}}">{{r.diff|m}}</td></tr>{% endfor %}</table>
+<details><summary>Các khoản đã khớp ({{rc.matched|length}})</summary><table><tr><th>Ngày nhập</th><th>Ngày sao kê</th><th>NH</th><th>Chi nhánh</th><th class="n">Số tiền</th><th>Diễn giải sao kê</th></tr>
+{% for d in rc.matched %}<tr><td>{{d.dep_date}}</td><td>{{d.match.tx_date}}</td><td>{{d.bank}}</td><td>{{d.branch_code}}</td><td class="n">{{d.amount|m}}</td><td class="muted">{{d.match.description}}</td></tr>{% endfor %}</table></details>
+{% endblock %}

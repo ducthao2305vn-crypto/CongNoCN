@@ -572,6 +572,81 @@ def payment_unmark():
     return redirect(request.form.get("back") or url_for("payment_open"))
 
 
+# ------------------------------------------------------------------ Sao kê ngân hàng (chỉ đối chiếu)
+@app.route("/sao-ke", methods=["GET", "POST"])
+def statements():
+    import bank
+    results = []
+    with db.connect() as con:
+        if request.method == "POST":
+            act = request.form.get("action")
+            if act == "upload":
+                for fs in request.files.getlist("file"):
+                    if not fs or not fs.filename:
+                        continue
+                    try:
+                        r = bank.import_statement(con, fs.read(), fs.filename)
+                        results.append({"file": fs.filename, "ok": True, **r})
+                    except Exception as ex:  # noqa: BLE001
+                        results.append({"file": fs.filename, "ok": False, "err": str(ex)})
+            elif act == "account":
+                f = request.form
+                con.execute("UPDATE bank_accounts SET bank=?, purpose=?, name=? WHERE account_no=?",
+                            (f["bank"], f["purpose"], f.get("name", "").strip(), f["account_no"]))
+                bank.reclassify_account(con, f["account_no"])
+                flash(f"Đã lưu TK {f['account_no']}", "ok")
+                return redirect(url_for("statements"))
+            elif act == "cls":
+                for k, v in request.form.items():
+                    if k.startswith("c__"):
+                        tid = int(k[3:])
+                        br = request.form.get(f"b__{tid}") or None
+                        con.execute("UPDATE bank_tx SET cls=?, cls_manual=1, branch_code=? WHERE id=? AND "
+                                    "(cls IS NOT ? OR branch_code IS NOT ?)", (v, br, tid, v, br))
+                flash("Đã lưu phân loại", "ok")
+                return redirect(request.full_path)
+        accs = con.execute("SELECT a.*, COUNT(t.id) n, MIN(t.tx_date) dmin, MAX(t.tx_date) dmax, "
+                           "SUM(CASE WHEN t.cls='CHO' THEN t.credit ELSE 0 END) cho FROM bank_accounts a "
+                           "LEFT JOIN bank_tx t ON t.account_no=a.account_no GROUP BY a.account_no ORDER BY a.bank, a.account_no").fetchall()
+        d1 = request.args.get("d1") or date.today().replace(day=1).isoformat()
+        d2 = request.args.get("d2") or today()
+        acc = request.args.get("acc", "")
+        cls = request.args.get("cls", "")
+        sql = ("SELECT t.*, a.bank, a.purpose FROM bank_tx t JOIN bank_accounts a ON a.account_no=t.account_no "
+               "WHERE t.tx_date BETWEEN ? AND ?")
+        args = [d1, d2]
+        if acc:
+            sql += " AND t.account_no=?"
+            args.append(acc)
+        if cls == "OUT":
+            sql += " AND t.debit>0"
+        elif cls:
+            sql += " AND t.cls=?"
+            args.append(cls)
+        else:
+            sql += " AND t.credit>0"
+        txs = con.execute(sql + " ORDER BY t.tx_date DESC, t.id", args).fetchall()
+        return render_template("statements.html", accs=accs, txs=txs, results=results, d1=d1, d2=d2, acc=acc, cls=cls,
+                               CLS=bank.CLASSES, branches=active_branches(con))
+
+
+@app.route("/doi-chieu")
+def reconcile_view():
+    import bank
+    d1 = request.args.get("d1") or date.today().replace(day=1).isoformat()
+    d2 = request.args.get("d2") or today()
+    tol = int(request.args.get("tol", 3))
+    with db.connect() as con:
+        rc = bank.reconcile(con, d1, d2, tol)
+    if request.args.get("xlsx"):
+        data = [["Nhập tay - không có trên sao kê", d["dep_date"], d["bank"], d["branch_code"], d["service"], d["amount"], d["note"] or ""] for d in rc["unmatched_dep"]]
+        data += [["Sao kê - chưa nhập tay", t["tx_date"], t["bank"], t["branch_code"] or "", t["account_no"], t["credit"], t["description"]] for t in rc["unmatched_tx"]]
+        data += [["TK chuyên chi - chờ xác nhận", t["tx_date"], t["bank"], "", t["account_no"], t["credit"], t["description"]] for t in rc["pending"]]
+        return xlsx(f"DoiChieu_SaoKe_{d1}_{d2}.xlsx", f"ĐỐI CHIẾU TIỀN NỘP NHẬP TAY VỚI SAO KÊ {d1} → {d2}",
+                    ["Loại chênh lệch", "Ngày", "Ngân hàng", "Chi nhánh", "Dịch vụ / TK", "Số tiền", "Ghi chú / Diễn giải"], data)
+    return render_template("reconcile.html", rc=rc, d1=d1, d2=d2, tol=tol)
+
+
 def xlsx(fname, title, head, data):
     import openpyxl
     from openpyxl.styles import Font
