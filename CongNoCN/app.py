@@ -761,6 +761,48 @@ def payment_unmark():
     return redirect(request.form.get("back") or url_for("payment_open"))
 
 
+# ------------------------------------------------------------------ Phiếu nhắc nộp tiền (ảnh gửi trung tâm)
+@app.route("/nhac-no")
+def remind_view():
+    import remind
+    day = request.args.get("day") or (date.today() - timedelta(days=1)).isoformat()
+    unit = request.args.get("unit", "")
+    with db.connect() as con:
+        cards = remind.build(con, day, unit or None)
+        units = ledger.erp_options(con)
+    for c in cards:
+        c["text"] = remind.text(c, lang())
+    return render_template("remind.html", cards=cards, day=day, unit=unit, units=units)
+
+
+@app.get("/nhac-no/png")
+def remind_png():
+    import remind
+    day, unit = request.args["day"], request.args["unit"]
+    with db.connect() as con:
+        cards = remind.build(con, day, unit)
+    if not cards:
+        return "not found", 404
+    return send_file(io.BytesIO(remind.png(cards[0], lang())), mimetype="image/png",
+                     download_name=f"NhacNo_{unit}_{day}.png", as_attachment=bool(request.args.get("dl")))
+
+
+@app.get("/nhac-no/zip")
+def remind_zip():
+    import zipfile
+    import remind
+    day = request.args["day"]
+    with db.connect() as con:
+        cards = remind.build(con, day)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for c in cards:
+            z.writestr(f"NhacNo_{c['code']}_{day}.png", remind.png(c, lang()))
+            z.writestr(f"NhacNo_{c['code']}_{day}.txt", remind.text(c, lang()))
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=f"NhacNo_{day}.zip", mimetype="application/zip")
+
+
 # ------------------------------------------------------------------ Tuân thủ nộp tiền BCCS
 @app.route("/tuan-thu")
 def compliance():

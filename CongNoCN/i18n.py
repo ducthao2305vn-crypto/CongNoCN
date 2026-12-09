@@ -283,6 +283,16 @@ EN = {
     "Đơn vị": "Unit", ": tiền đối tác/khách hàng lớn trả thẳng cho công ty, không phải doanh thu chi nhánh nộp — không đưa vào đối chiếu.":
         ": payments from partners/large customers straight to the company, not branch revenue — excluded from reconciliation.",
     "ghi chú": "note",
+    "Nhắc nộp tiền BCCS": "BCCS deposit reminders", "Nhắc nộp tiền": "Reminders", "Ngày bán N": "Sales day D",
+    "Tất cả đơn vị có doanh thu hoặc còn nợ": "All units with sales or outstanding", "Tải tất cả (ZIP ảnh + chữ)": "Download all (ZIP images + text)",
+    "Mỗi phiếu gồm: (1) doanh thu ngày N và chi tiết từng nhân viên bán, (2) công nợ còn tồn đến hết ngày N, phần quá hạn và từng ngày bán chưa nộp đủ. Dùng nút":
+        "Each card shows: (1) sales of day D with each salesperson, (2) outstanding as of end of day D, the overdue part and every sales day not fully paid. Use",
+    "rồi dán thẳng vào WhatsApp / Telegram / email, hoặc": "and paste straight into WhatsApp / Telegram / email, or",
+    "để gửi dạng tin nhắn — không cần chụp màn hình.": "to send as a text message — no screenshots needed.",
+    "Copy ảnh": "Copy image", "Tải ảnh": "Download image", "Copy chữ": "Copy text",
+    "Không có đơn vị nào có doanh thu hoặc còn nợ ngày này.": "No unit has sales or outstanding on this day.",
+    "✓ Đã copy ảnh – dán (Ctrl+V) vào tin nhắn": "✓ Image copied – paste (Ctrl+V) into your message",
+    "Không copy được ảnh, hãy dùng Tải ảnh": "Could not copy image, use Download image", "✓ Đã copy chữ": "✓ Text copied",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

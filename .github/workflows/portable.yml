@@ -25,10 +25,10 @@ jobs:
       - run: pip install -r CongNoCN/requirements.txt pyinstaller
       - name: EXE 1 file (portable)
         working-directory: CongNoCN
-        run: pyinstaller --noconfirm --onefile --windowed --name CongNoCN-Portable --add-data "templates;templates" desktop.py
+        run: pyinstaller --noconfirm --onefile --windowed --name CongNoCN-Portable --add-data "templates;templates" --add-data "fonts;fonts" desktop.py
       - name: Bản thư mục (cho bộ cài)
         working-directory: CongNoCN
-        run: pyinstaller --noconfirm --onedir --windowed --name CongNoCN --add-data "templates;templates" desktop.py
+        run: pyinstaller --noconfirm --onedir --windowed --name CongNoCN --add-data "templates;templates" --add-data "fonts;fonts" desktop.py
       - name: Bộ cài đặt (Inno Setup)
         working-directory: CongNoCN
         shell: pwsh
@@ -52,7 +52,7 @@ jobs:
       - run: pip install -r CongNoCN/requirements.txt pyinstaller
       - name: Đóng gói .app
         working-directory: CongNoCN
-        run: pyinstaller --noconfirm --windowed --name CongNoCN --osx-bundle-identifier vn.congnocn.app --add-data "templates:templates" desktop.py
+        run: pyinstaller --noconfirm --windowed --name CongNoCN --osx-bundle-identifier vn.congnocn.app --add-data "templates:templates" --add-data "fonts:fonts" desktop.py
       - name: Tạo file .dmg
         run: |
           mkdir dmg && cp -R CongNoCN/dist/CongNoCN.app dmg/ && ln -s /Applications dmg/Applications

@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block body %}
+<h2>Nhắc nộp tiền BCCS</h2>
+<div class="card"><form class="inline">
+<label>Ngày bán N<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label>
+<label>Đơn vị (ERP)<select name="unit" onchange="this.form.submit()"><option value="">Tất cả đơn vị có doanh thu hoặc còn nợ</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
+<button>Xem</button>{% if cards %}<a class="btn g" href="/nhac-no/zip?day={{day}}">Tải tất cả (ZIP ảnh + chữ)</a>{% endif %}</form>
+<p class="muted">Mỗi phiếu gồm: (1) doanh thu ngày N và chi tiết từng nhân viên bán, (2) công nợ còn tồn đến hết ngày N, phần quá hạn và từng ngày bán chưa nộp đủ. Dùng nút <b>Copy ảnh</b> rồi dán thẳng vào WhatsApp / Telegram / email, hoặc <b>Copy chữ</b> để gửi dạng tin nhắn — không cần chụp màn hình.</p></div>
+<style>.rcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(480px,1fr));gap:14px}.rc{background:#fff;border:1px solid #d6dbe0;border-radius:6px;padding:10px}
+.rc img{width:100%;border:1px solid #eee;border-radius:4px;display:block}.rc .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.rc textarea{display:none}</style>
+{% if not cards %}<p>Không có đơn vị nào có doanh thu hoặc còn nợ ngày này.</p>{% endif %}
+<div class="rcards">{% for c in cards %}<div class="rc">
+<img loading="lazy" src="/nhac-no/png?day={{day}}&unit={{c.code|urlencode}}" alt="{{c.code}}">
+<div class="acts"><button onclick="copyImg(this,'{{c.code}}')">Copy ảnh</button>
+<a class="btn g" href="/nhac-no/png?day={{day}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
+<button class="btn g" onclick="copyTxt(this)">Copy chữ</button><span class="muted" style="align-self:center"></span></div>
+<textarea>{{c.text}}</textarea></div>{% endfor %}</div>
+<script>
+function done(btn,t){var s=btn.parentNode.querySelector('span');s.textContent=t;setTimeout(function(){s.textContent=''},2500);}
+function copyImg(btn,code){var img=btn.closest('.rc').querySelector('img');
+ fetch(img.src).then(function(r){return r.blob()}).then(function(b){return navigator.clipboard.write([new ClipboardItem({'image/png':b})])})
+ .then(function(){done(btn,'✓ Đã copy ảnh – dán (Ctrl+V) vào tin nhắn')}).catch(function(e){done(btn,'Không copy được ảnh, hãy dùng Tải ảnh')});}
+function copyTxt(btn){var t=btn.closest('.rc').querySelector('textarea').value;
+ (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){done(btn,'✓ Đã copy chữ')}).catch(function(){var ta=btn.closest('.rc').querySelector('textarea');ta.style.display='block';ta.select();document.execCommand('copy');ta.style.display='none';done(btn,'✓ Đã copy chữ')});}
+</script>
+{% endblock %}
