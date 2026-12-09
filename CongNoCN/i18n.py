@@ -245,7 +245,7 @@ EN = {
         "Reads staff codes: BCxx → BCxx; B1..B4 → BRANCH01..04; MAR → BC15; FBB → DILSH07; district names/abbreviations (AIN, BAU, LIQFD…) → that district's BC; collaborator CLxx follows the same CLxx code; other VTL → VTL. Then balanced against TH_CN. Runs on every BCCS import (unmapped staff only). The reason column explains each mapping.",
     "User gạch nợ (cột M). Tự gợi ý theo mã BCxx trong user, hoặc theo Business center nếu user chỉ gạch nợ trong 1 BC. Lưu ý: 1 user có thể gạch nợ cho khách ở nhiều BC — công nợ vẫn tính cho chi nhánh của user.":
         "Collector user (column M). Suggested from the BCxx code in the user, or the Business center if the user collects in only one BC. Note: one user may collect for customers in several BCs — the receivable still belongs to the user's branch.",
-    "Theo dõi": "Monitor", "Nhập liệu": "Entry", "Cấu hình": "Settings",
+    "Theo dõi": "Monitor", "Báo cáo ▾": "Reports ▾", "Cấu hình ▾": "Settings ▾", "Nhập liệu": "Entry", "Cấu hình": "Settings",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

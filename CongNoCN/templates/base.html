@@ -4,6 +4,12 @@ body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f4f6f8;color:#22
 nav{background:#1f3b57;padding:0 16px;display:flex;gap:4px;flex-wrap:wrap}
 nav a{color:#fff;text-decoration:none;padding:12px 10px;display:inline-block}
 nav a:hover,nav a.on{background:#2d5a85}
+nav .dd{position:relative;display:inline-block}
+nav .ddh{color:#fff;padding:12px 12px;display:inline-block;cursor:pointer;user-select:none}
+nav .dd.on>.ddh,nav .dd:hover>.ddh,nav .dd.open>.ddh{background:#2d5a85}
+nav .ddm{display:none;position:absolute;left:0;top:100%;background:#1f3b57;min-width:230px;z-index:50;box-shadow:0 6px 16px rgba(0,0,0,.25);border-radius:0 0 6px 6px}
+nav .dd:hover .ddm,nav .dd.open .ddm,nav .dd:focus-within .ddm{display:block}
+nav .ddm a{display:block;padding:10px 16px;white-space:nowrap}
 nav{align-items:center}nav .grp{color:#9fb6cc;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:0 4px 0 8px}nav .sep{border-left:1px solid #4a6a8a;height:22px;margin:0 4px}
 main{padding:16px 20px}
 h2{margin:6px 0 12px} h3{margin:18px 0 8px}
@@ -25,29 +31,30 @@ table.noag .ag{display:none}
 tr.nv{display:none;background:#fbfcfd;font-size:13px;color:#444} table.shownv tr.nv{display:table-row}
 </style></head><body>
 <nav><a href="/" style="font-weight:bold">CongNoCN</a>
-<span class="grp">Theo dõi</span>
-<a href="/" class="{{'on' if request.path=='/'}}">Tổng quan</a>
+<a href="/" class="{{'on' if request.path=='/'}}">📊 Tổng quan</a>
+<a href="/nop-tien" class="{{'on' if request.path.startswith('/nop-tien')}}">💵 Nhập tiền nộp</a>
+<div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
 <a href="/bao-cao-erp" class="{{'on' if request.path=='/bao-cao-erp'}}">Báo cáo ERP</a>
 <a href="/bao-cao?service=BCCS" class="{{'on' if request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS'}}">Báo cáo BCCS</a>
-<a href="/bao-cao?service=PAYMENT" class="{{'on' if request.path=='/bao-cao' and request.args.get('service','BCCS')=='PAYMENT'}}">Báo cáo Payment</a>
+<a href="/bao-cao?service=PAYMENT" class="{{'on' if request.path=='/bao-cao' and request.args.get('service')=='PAYMENT'}}">Báo cáo Payment</a>
 <a href="/cuoc-ton" class="{{'on' if request.path=='/cuoc-ton'}}">Payment theo HĐ</a>
 <a href="/so-chi-tiet" class="{{'on' if request.path=='/so-chi-tiet'}}">Sổ chi tiết CN</a>
 <a href="/doi-chieu" class="{{'on' if request.path=='/doi-chieu'}}">Đối chiếu NH</a>
-<span class="sep"></span>
-<span class="grp">Nhập liệu</span>
-<a href="/nop-tien" class="{{'on' if request.path.startswith('/nop-tien')}}">Nhập tiền nộp</a>
-<span class="sep"></span>
-<span class="grp">Import</span>
-<a href="/nap-doanh-thu" class="{{'on' if request.path=='/nap-doanh-thu'}}">Nạp doanh thu</a>
+</div></div>
+<div class="dd {{'on' if (request.path.startswith('/nap')) or (request.path=='/sao-ke')}}"><span class="ddh" tabindex="0">📥 Import ▾</span><div class="ddm">
+<a href="/nap-doanh-thu" class="{{'on' if request.path.startswith('/nap')}}">Nạp doanh thu</a>
 <a href="/sao-ke" class="{{'on' if request.path=='/sao-ke'}}">Sao kê NH</a>
-<span class="sep"></span>
-<span class="grp">Cấu hình</span>
+</div></div>
+<div class="dd {{'on' if (request.path=='/chi-nhanh') or (request.path=='/erp') or (request.path=='/mapping/PAYMENT') or (request.path=='/mapping/BCCS')}}"><span class="ddh" tabindex="0">⚙️ Cấu hình ▾</span><div class="ddm">
 <a href="/chi-nhanh" class="{{'on' if request.path=='/chi-nhanh'}}">Chi nhánh / Số dư đầu</a>
 <a href="/erp" class="{{'on' if request.path=='/erp'}}">Đối tượng ERP</a>
 <a href="/mapping/PAYMENT" class="{{'on' if request.path=='/mapping/PAYMENT'}}">Mapping Payment</a>
 <a href="/mapping/BCCS" class="{{'on' if request.path=='/mapping/BCCS'}}">NV BCCS (tham khảo)</a>
+</div></div>
 <span style="margin-left:auto;padding:12px 6px;color:#fff">🌐 <a href="/lang/en" style="display:inline;padding:4px;{{ 'font-weight:bold;text-decoration:underline' if LANG!='vi' }}">EN</a> | <a href="/lang/vi" style="display:inline;padding:4px;{{ 'font-weight:bold;text-decoration:underline' if LANG=='vi' }}">VI</a></span>
 </nav><main>
 {% for c,m in get_flashed_messages(with_categories=true) %}<div class="flash {{c}}">{{m}}</div>{% endfor %}
 {% block body %}{% endblock %}
-</main></body></html>
+</main><script>document.querySelectorAll('nav .ddh').forEach(function(h){h.addEventListener('click',function(e){var d=h.parentNode,o=d.classList.contains('open');document.querySelectorAll('nav .dd').forEach(function(x){x.classList.remove('open')});if(!o)d.classList.add('open');e.stopPropagation();});});
+document.addEventListener('click',function(){document.querySelectorAll('nav .dd').forEach(function(x){x.classList.remove('open')})});</script>
+</body></html>
