@@ -74,53 +74,115 @@ def home():
 
 
 # ------------------------------------------------------------------ Nhập tiền
+def _parse_amount(s):
+    s = str(s).strip().replace(" ", "")
+    if "," in s and "." in s:                        # 1.234,50 hoặc 1,234.50
+        s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
+    elif s.count(",") == 1 and len(s.split(",")[1]) <= 2:
+        s = s.replace(",", ".")                      # 1234,5
+    else:
+        s = s.replace(",", "")
+    return float(s)
+
+
+def _save_deposit(con, f):
+    """Kiểm tra + lưu 1 khoản nộp. Trả về (id, lỗi)."""
+    try:
+        amount = _parse_amount(f.get("amount", ""))
+    except ValueError:
+        return None, f"Số tiền không hợp lệ: '{f.get('amount')}'"
+    if abs(amount) < 0.005:
+        return None, "Số tiền phải khác 0"
+    code = str(f.get("branch_code", "")).strip().split(" ")[0]
+    b = con.execute("SELECT * FROM branches WHERE upper(code)=upper(?)", (code,)).fetchone()
+    if not b:
+        return None, f"Không có chi nhánh '{code}'"
+    svc = str(f.get("service", "")).upper()
+    if svc not in db.SERVICES:
+        return None, f"Dịch vụ '{svc}' phải là BCCS hoặc PAYMENT"
+    bank = str(f.get("bank", "")).upper()
+    if bank not in db.BANKS:
+        return None, f"Ngân hàng '{bank}' không hợp lệ ({', '.join(db.BANKS)})"
+    try:
+        dt = importers._to_date(f.get("dep_date", ""))
+    except ValueError as e:
+        return None, str(e)
+    if not f.get("id") and not b["dep_bccs" if svc == "BCCS" else "dep_payment"]:
+        return None, f"Chi nhánh {b['code']} đang TẮT nhập tiền {svc}"
+    vals = (dt, b["code"], amount, bank, svc, str(f.get("note") or "").strip())
+    if f.get("id"):
+        con.execute("UPDATE deposits SET dep_date=?,branch_code=?,amount=?,bank=?,service=?,note=? WHERE id=?",
+                    vals + (int(f["id"]),))
+        return int(f["id"]), None
+    return con.execute("INSERT INTO deposits(dep_date,branch_code,amount,bank,service,note) VALUES(?,?,?,?,?,?)",
+                       vals).lastrowid, None
+
+
+def _dep_row(con, i):
+    r = con.execute("SELECT d.*, b.name bname FROM deposits d LEFT JOIN branches b ON b.code=d.branch_code "
+                    "WHERE d.id=?", (i,)).fetchone()
+    return dict(r) if r else None
+
+
+@app.post("/api/nop-tien")
+def api_deposit_save():
+    """Lưu 1 hoặc nhiều khoản nộp (JSON). Dòng lỗi trả về lỗi, dòng đúng vẫn lưu."""
+    data = request.get_json(force=True)
+    items = data if isinstance(data, list) else [data]
+    out = []
+    with db.connect() as con:
+        for it in items:
+            i, err = _save_deposit(con, it)
+            out.append({"ok": err is None, "error": err, "row": _dep_row(con, i) if i else None})
+    return {"results": out}
+
+
+@app.delete("/api/nop-tien/<int:i>")
+def api_deposit_delete(i):
+    with db.connect() as con:
+        con.execute("DELETE FROM deposits WHERE id=?", (i,))
+        con.execute("DELETE FROM pay_match WHERE deposit_id=?", (i,))
+    return {"ok": True}
+
+
 @app.route("/nop-tien", methods=["GET", "POST"])
 def deposits():
     with db.connect() as con:
-        if request.method == "POST":
-            f = request.form
-            try:
-                amount = float(f["amount"].replace(",", ""))
-            except ValueError:
-                flash("Số tiền không hợp lệ", "err")
-                return redirect(url_for("deposits", day=f.get("dep_date")))
-            b = con.execute("SELECT * FROM branches WHERE code=?", (f["branch_code"],)).fetchone()
-            if not b:
-                flash(f"Không có chi nhánh mã '{f['branch_code']}'", "err")
-                return redirect(url_for("deposits", day=f.get("dep_date")))
-            if not f.get("id") and not b["dep_bccs" if f["service"] == "BCCS" else "dep_payment"]:
-                flash(f"Chi nhánh {b['code']} đang TẮT nhập tiền {f['service']} (menu Chi nhánh / Số dư đầu → Cấu hình nhập tiền)", "err")
-                return redirect(url_for("deposits", day=f.get("dep_date"), service=f["service"]))
-            vals = (f["dep_date"], f["branch_code"], amount, f["bank"], f["service"], f.get("note", "").strip())
-            if f.get("id"):
-                con.execute("UPDATE deposits SET dep_date=?,branch_code=?,amount=?,bank=?,service=?,note=? WHERE id=?",
-                            vals + (f["id"],))
-                flash("Đã sửa", "ok")
-            else:
-                con.execute("INSERT INTO deposits(dep_date,branch_code,amount,bank,service,note) VALUES(?,?,?,?,?,?)",
-                            vals)
-                flash(f"Đã lưu {amount:,.2f} - {f['branch_code']} - {f['service']}", "ok")
-            # giữ lại ngân hàng / dịch vụ / ngày cho lần nhập tiếp theo
-            return redirect(url_for("deposits", day=f["dep_date"], bank=f["bank"], service=f["service"]))
-        day = request.args.get("day") or today()
-        edit = None
-        if request.args.get("edit"):
-            edit = con.execute("SELECT * FROM deposits WHERE id=?", (request.args["edit"],)).fetchone()
-        rows = con.execute("SELECT d.*, b.name bname FROM deposits d LEFT JOIN branches b ON b.code=d.branch_code "
-                           "WHERE dep_date=? ORDER BY id DESC", (day,)).fetchall()
-        return render_template("deposits.html", day=day, rows=rows, edit=edit, branches=active_branches(con),
-                               bank=request.args.get("bank", db.BANKS[0]),
-                               service=request.args.get("service", "BCCS"))
+        if request.method == "POST":                     # form cũ (không JS)
+            i, err = _save_deposit(con, request.form)
+            flash(err or "Đã lưu", "err" if err else "ok")
+            return redirect(url_for("deposits"))
+        a = request.args
+        if a.get("day"):                                  # link cũ ?day=
+            d1 = d2 = a["day"]
+        else:
+            d1 = a.get("d1") or date.today().replace(day=1).isoformat()
+            d2 = a.get("d2") or today()
+        sql = ("SELECT d.*, b.name bname FROM deposits d LEFT JOIN branches b ON b.code=d.branch_code "
+               "WHERE dep_date BETWEEN ? AND ?")
+        args = [d1, d2]
+        for k, col in (("f_branch", "d.branch_code"), ("f_service", "d.service"), ("f_bank", "d.bank")):
+            if a.get(k):
+                sql += f" AND {col}=?"
+                args.append(a[k])
+        if a.get("q"):
+            sql += " AND (d.note LIKE ? OR d.branch_code LIKE ? OR b.name LIKE ? OR CAST(d.amount AS TEXT) LIKE ?)"
+            args += [f"%{a['q']}%"] * 4
+        rows = [dict(r) for r in con.execute(sql + " ORDER BY dep_date DESC, id DESC", args)]
+        allb = [dict(r) for r in con.execute("SELECT code,name,dep_bccs,dep_payment FROM branches "
+                                             "WHERE code<>? ORDER BY code", (db.UNMAPPED,))]
+        edit = _dep_row(con, int(a["edit"])) if a.get("edit") else None
+        return render_template("deposits.html", rows=rows, d1=d1, d2=d2, allb=allb, edit=edit, args=a,
+                               today=today(), bank=a.get("bank", ""), service=a.get("service", ""))
 
 
 @app.post("/nop-tien/<int:i>/xoa")
 def deposit_delete(i):
     with db.connect() as con:
-        r = con.execute("SELECT dep_date FROM deposits WHERE id=?", (i,)).fetchone()
         con.execute("DELETE FROM deposits WHERE id=?", (i,))
         con.execute("DELETE FROM pay_match WHERE deposit_id=?", (i,))
     flash("Đã xóa", "ok")
-    return redirect(url_for("deposits", day=r["dep_date"] if r else today()))
+    return redirect(request.referrer or url_for("deposits"))
 
 
 # ------------------------------------------------------------------ Nạp doanh thu

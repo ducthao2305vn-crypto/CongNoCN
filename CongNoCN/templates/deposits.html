@@ -1,24 +1,106 @@
 {% extends "base.html" %}{% block body %}
-<h2>{{ 'Sửa' if edit else 'Nhập' }} tiền chi nhánh nộp</h2>
-<div class="card"><form method="post" class="inline" autocomplete="off">
-{% if edit %}<input type="hidden" name="id" value="{{edit.id}}">{% endif %}
-<label>Ngày nộp<input type="date" name="dep_date" required value="{{edit.dep_date if edit else day}}"></label>
-<label>Chi nhánh<input name="branch_code" list="brs" required autofocus value="{{edit.branch_code if edit else ''}}" placeholder="gõ mã/tên" style="width:230px"></label>
-<datalist id="brs"></datalist>
-<script>var BRS={{ branches|map(attribute='code')|list|tojson }}, BRN={{ branches|map(attribute='name')|list|tojson }},
-BB={{ branches|map(attribute='dep_bccs')|list|tojson }}, BP={{ branches|map(attribute='dep_payment')|list|tojson }};
-function fillBr(){var s=document.querySelector('select[name=service]').value,dl=document.getElementById('brs');dl.innerHTML='';
-BRS.forEach(function(c,i){if((s=='BCCS'?BB:BP)[i]){var o=document.createElement('option');o.value=c;o.textContent=BRN[i];dl.appendChild(o);}});}
-document.addEventListener('DOMContentLoaded',function(){fillBr();document.querySelector('select[name=service]').addEventListener('change',fillBr);});</script>
-<label>Số tiền<input name="amount" required inputmode="decimal" value="{{edit.amount if edit else ''}}" style="width:130px"></label>
-<label>Ngân hàng<select name="bank">{% for x in BANKS %}<option {{'selected' if x==(edit.bank if edit else bank)}}>{{x}}</option>{% endfor %}</select></label>
-<label>Dịch vụ<select name="service">{% for x in SERVICES %}<option {{'selected' if x==(edit.service if edit else service)}}>{{x}}</option>{% endfor %}</select></label>
-<label>Ghi chú<input name="note" value="{{edit.note if edit and edit.note else ''}}" style="width:260px"></label>
-<button>Lưu (Enter)</button>{% if edit %}<a class="btn g" href="/nop-tien?day={{edit.dep_date}}">Hủy</a>{% endif %}
-</form><div class="muted">Ngân hàng và dịch vụ được giữ nguyên cho lần nhập tiếp theo. Chi nhánh: gõ mã hoặc tên rồi chọn (chỉ hiện chi nhánh đang BẬT cho dịch vụ đã chọn — <a href="/chi-nhanh#cfg">cấu hình</a>).</div></div>
-<form class="inline"><label>Xem ngày<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label></form>
-<table><tr><th>#</th><th>Ngày</th><th>Chi nhánh</th><th class="n">Số tiền</th><th>Ngân hàng</th><th>Dịch vụ</th><th>Ghi chú</th><th>Nhập lúc</th><th></th></tr>
-{% for r in rows %}<tr><td>{{r.id}}</td><td>{{r.dep_date}}</td><td>{{r.branch_code}} - {{r.bname}}</td><td class="n">{{r.amount|m}}</td><td>{{r.bank}}</td><td>{{r.service}}</td><td>{{r.note or ''}}</td><td class="muted">{{r.created_at}}</td>
-<td><a href="?edit={{r.id}}&day={{day}}">sửa</a> <form method="post" action="/nop-tien/{{r.id}}/xoa" style="display:inline" onsubmit="return confirm('Xóa dòng này?')"><button class="del">xóa</button></form></td></tr>{% endfor %}
-<tr class="tot"><td colspan="3">Tổng ngày</td><td class="n">{{ rows|sum(attribute='amount')|m }}</td><td colspan="5"></td></tr></table>
+<style>
+.entry{display:grid;grid-template-columns:150px 280px 150px 120px 120px 1fr auto;gap:8px;align-items:end}
+.entry label{display:flex;flex-direction:column;font-size:12px;color:#555}
+.entry input,.entry select{width:100%;box-sizing:border-box}
+#bname{font-size:12px;color:#1e8449;min-height:15px}
+#msg{min-height:22px;font-weight:bold;margin-top:6px}
+tr.new td{background:#e9f7ef!important;transition:background 2s}
+tr.edit td{background:#fff4e5!important}
+.acts button{padding:2px 7px;font-size:12px;margin-right:2px}
+.sumbox{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}.sumbox div{background:#fff;border:1px solid #d6dbe0;border-radius:4px;padding:6px 10px}
+kbd{background:#eee;border:1px solid #bbb;border-radius:3px;padding:0 4px;font-size:11px}
+#bulk textarea{width:100%;height:140px;font-family:monospace}
+</style>
+<h2>Nhập tiền chi nhánh nộp</h2>
+<div class="card">
+<div class="entry" id="frm">
+<input type="hidden" id="f_id">
+<label>Ngày nộp<input type="date" id="f_date" value="{{today}}"></label>
+<label>Chi nhánh (gõ mã hoặc tên)<input id="f_branch" list="brl" autocomplete="off" placeholder="VD: BC01 hoặc Ainaro"><span id="bname"></span></label>
+<label>Số tiền<input id="f_amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+<label>Ngân hàng<select id="f_bank">{% for x in BANKS %}<option {{'selected' if x==bank}}>{{x}}</option>{% endfor %}</select></label>
+<label>Dịch vụ<select id="f_service">{% for x in SERVICES %}<option {{'selected' if x==service}}>{{x}}</option>{% endfor %}</select></label>
+<label>Ghi chú<input id="f_note" autocomplete="off"></label>
+<div><button id="b_save" onclick="save()">Lưu (Enter)</button> <button class="btn g" id="b_cancel" style="display:none" onclick="resetForm()">Hủy sửa (Esc)</button></div>
+</div>
+<datalist id="brl"></datalist>
+<div id="msg"></div>
+<div class="muted"><kbd>Enter</kbd> lưu · <kbd>Esc</kbd> hủy sửa · sau khi lưu con trỏ về ô Số tiền, giữ nguyên ngày/chi nhánh/ngân hàng/dịch vụ để nhập tiếp ·
+nút <b>Chép</b> ở mỗi dòng: lấy lại chi nhánh, ngân hàng, dịch vụ, ghi chú — chỉ cần sửa ngày và số tiền ·
+chi nhánh chỉ hiện các đơn vị đang BẬT cho dịch vụ (<a href="/chi-nhanh#cfg">cấu hình</a>) ·
+<a href="#" onclick="document.getElementById('bulk').open=true;return false">Nhập nhiều dòng / dán từ Excel</a></div>
+<details id="bulk" style="margin-top:8px"><summary><b>Nhập nhiều dòng (dán từ Excel)</b></summary>
+<p class="muted">Mỗi dòng: <b>Ngày | Chi nhánh | Số tiền | Ngân hàng | Dịch vụ | Ghi chú</b> (copy các cột từ Excel rồi dán, cách nhau bằng Tab). Bỏ trống Ngày/Ngân hàng/Dịch vụ → lấy theo ô nhập phía trên.</p>
+<textarea id="bulk_txt" placeholder="01/12/2026	BC01	1250	BNU	BCCS	ghi chú"></textarea><br><button onclick="bulk()">Lưu tất cả</button> <span id="bulk_msg"></span></details>
+</div>
+
+<form class="inline" id="flt">
+<label>Từ ngày<input type="date" name="d1" value="{{d1}}"></label><label>Đến ngày<input type="date" name="d2" value="{{d2}}"></label>
+<label>Chi nhánh<select name="f_branch"><option value="">Tất cả</option>{% for b in allb %}<option value="{{b.code}}" {{'selected' if args.f_branch==b.code}}>{{b.code}}</option>{% endfor %}</select></label>
+<label>Dịch vụ<select name="f_service"><option value="">Tất cả</option>{% for x in SERVICES %}<option {{'selected' if args.f_service==x}}>{{x}}</option>{% endfor %}</select></label>
+<label>Ngân hàng<select name="f_bank"><option value="">Tất cả</option>{% for x in BANKS %}<option {{'selected' if args.f_bank==x}}>{{x}}</option>{% endfor %}</select></label>
+<label>Tìm (ghi chú, số tiền…)<input name="q" value="{{args.q or ''}}"></label>
+<button>Lọc</button>
+<a class="btn g" href="?d1={{today}}&d2={{today}}">Hôm nay</a>
+<a class="btn g" href="?d1={{d1[:8]}}01&d2={{today}}">Tháng này</a>
+</form>
+<div class="sumbox" id="sums"></div>
+<table id="tbl"><thead><tr><th>Ngày</th><th>Chi nhánh</th><th class="n">Số tiền</th><th>Ngân hàng</th><th>Dịch vụ</th><th>Ghi chú</th><th>Nhập lúc</th><th></th></tr></thead><tbody></tbody>
+<tfoot><tr class="tot"><td colspan="2">Tổng (<span id="cnt">0</span> khoản)</td><td class="n" id="tot"></td><td colspan="5"></td></tr></tfoot></table>
+
+<script>
+var BR={{allb|tojson}}, ROWS={{rows|tojson}}, D1="{{d1}}", D2="{{d2}}", EDIT={{edit|tojson}};
+var $=function(i){return document.getElementById(i)};
+var fmt=function(v){return Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+function fillBr(){var s=$('f_service').value,dl=$('brl');dl.innerHTML='';
+ BR.forEach(function(b){if(s=='BCCS'?b.dep_bccs:b.dep_payment){var o=document.createElement('option');o.value=b.code;o.textContent=b.name;dl.appendChild(o);}});showBr();}
+function findBr(v){v=(v||'').trim().toLowerCase();if(!v)return null;var c=v.split(' ')[0];
+ var x=BR.find(function(b){return b.code.toLowerCase()==c});if(x)return x;
+ var m=BR.filter(function(b){return b.name.toLowerCase().indexOf(v)>=0||b.code.toLowerCase().indexOf(v)>=0});return m.length==1?m[0]:null;}
+function showBr(){var b=findBr($('f_branch').value);$('bname').textContent=b?('✓ '+b.code+' - '+b.name):($('f_branch').value?'chưa xác định — gõ thêm hoặc chọn trong danh sách':'');}
+function rowHtml(r){return '<td>'+r.dep_date+'</td><td>'+esc(r.branch_code)+' - '+esc(r.bname)+'</td><td class="n">'+fmt(r.amount)+'</td><td>'+r.bank+'</td><td>'+r.service+'</td><td>'+esc(r.note)+'</td><td class="muted">'+(r.created_at||'')+'</td>'+
+ '<td class="acts"><button title="Chép sang ô nhập: chỉ sửa ngày & số tiền" onclick="copyRow('+r.id+')">Chép</button><button class="btn g" onclick="editRow('+r.id+')">Sửa</button><button class="del" onclick="delRow('+r.id+')">Xóa</button></td>';}
+function render(){var tb=document.querySelector('#tbl tbody');tb.innerHTML='';var t=0,by={};
+ ROWS.forEach(function(r){var tr=document.createElement('tr');tr.id='r'+r.id;tr.innerHTML=rowHtml(r);if(r._new)tr.className='new';tb.appendChild(tr);t+=r.amount;var k=r.service+' · '+r.bank;by[k]=(by[k]||0)+r.amount;});
+ $('tot').textContent=fmt(t);$('cnt').textContent=ROWS.length;
+ var sv={};ROWS.forEach(function(r){sv[r.service]=(sv[r.service]||0)+r.amount});
+ $('sums').innerHTML=Object.keys(sv).sort().map(function(k){return '<div><b>'+k+'</b>: '+fmt(sv[k])+'</div>'}).join('')+Object.keys(by).sort().map(function(k){return '<div class="muted">'+k+': '+fmt(by[k])+'</div>'}).join('');}
+function setForm(r,keepDate){$('f_id').value=r.id||'';if(!keepDate)$('f_date').value=r.dep_date||$('f_date').value;$('f_branch').value=r.branch_code||'';$('f_amount').value=r.amount!=null?r.amount:'';
+ $('f_bank').value=r.bank||$('f_bank').value;$('f_service').value=r.service||$('f_service').value;$('f_note').value=r.note||'';fillBr();}
+function copyRow(id){var r=ROWS.find(function(x){return x.id==id});resetForm(true);setForm({branch_code:r.branch_code,bank:r.bank,service:r.service,note:r.note},true);
+ msg('Đã chép '+r.branch_code+' · '+r.bank+' · '+r.service+' — nhập ngày & số tiền rồi Enter','ok');$('f_date').focus();}
+function editRow(id){var r=ROWS.find(function(x){return x.id==id});setForm(r);$('b_save').textContent='Lưu sửa (Enter)';$('b_cancel').style.display='';
+ document.querySelectorAll('tr.edit').forEach(function(t){t.classList.remove('edit')});$('r'+id).classList.add('edit');$('f_amount').focus();$('f_amount').select();window.scrollTo(0,0);}
+function resetForm(keep){$('f_id').value='';$('f_amount').value='';if(!keep){$('f_note').value='';}$('b_save').textContent='Lưu (Enter)';$('b_cancel').style.display='none';
+ document.querySelectorAll('tr.edit').forEach(function(t){t.classList.remove('edit')});}
+function msg(t,c){$('msg').textContent=t;$('msg').className=c=='ok'?'ok':'bad';}
+function post(items){return fetch('/api/nop-tien',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(items)}).then(function(r){return r.json()});}
+function upsert(row){row._new=true;var i=ROWS.findIndex(function(x){return x.id==row.id});
+ if(i>=0)ROWS[i]=row;else if(row.dep_date>=D1&&row.dep_date<=D2)ROWS.unshift(row);}
+function save(){var b=findBr($('f_branch').value);if(!b){msg('Chưa chọn đúng chi nhánh','err');$('f_branch').focus();return;}
+ if(!$('f_amount').value.trim()){msg('Chưa nhập số tiền','err');$('f_amount').focus();return;}
+ var it={id:$('f_id').value||null,dep_date:$('f_date').value,branch_code:b.code,amount:$('f_amount').value,bank:$('f_bank').value,service:$('f_service').value,note:$('f_note').value};
+ $('b_save').disabled=true;
+ post(it).then(function(res){$('b_save').disabled=false;var r=res.results[0];
+  if(!r.ok){msg('LỖI: '+r.error,'err');return;}
+  upsert(r.row);render();msg((it.id?'Đã sửa ':'Đã lưu ')+fmt(r.row.amount)+' · '+r.row.branch_code+' · '+r.row.bank+' · '+r.row.service+' · '+r.row.dep_date,'ok');
+  var wasEdit=!!it.id;resetForm(true);if(wasEdit){$('f_note').value='';}
+  localStorage.setItem('dep_last',JSON.stringify({bank:it.bank,service:it.service}));$('f_amount').focus();})
+ .catch(function(e){$('b_save').disabled=false;msg('Lỗi kết nối: '+e,'err')});}
+function delRow(id){var r=ROWS.find(function(x){return x.id==id});if(!confirm('Xóa khoản '+fmt(r.amount)+' của '+r.branch_code+' ngày '+r.dep_date+'?'))return;
+ fetch('/api/nop-tien/'+id,{method:'DELETE'}).then(function(){ROWS=ROWS.filter(function(x){return x.id!=id});render();msg('Đã xóa','ok');});}
+function bulk(){var lines=$('bulk_txt').value.split(/\r?\n/).filter(function(l){return l.trim()});
+ var items=lines.map(function(l){var c=l.split('\t');if(c.length<3)c=l.split(/;|,(?=\s*[A-Za-z])/);
+  return {dep_date:(c[0]||'').trim()||$('f_date').value,branch_code:(c[1]||'').trim(),amount:(c[2]||'').trim(),bank:(c[3]||'').trim()||$('f_bank').value,service:(c[4]||'').trim()||$('f_service').value,note:(c[5]||'').trim()}});
+ if(!items.length)return;post(items).then(function(res){var ok=0,errs=[];res.results.forEach(function(r,i){if(r.ok){ok++;upsert(r.row);}else errs.push('Dòng '+(i+1)+': '+r.error)});
+  render();$('bulk_msg').innerHTML='<span class="ok">Lưu '+ok+'/'+items.length+' dòng</span>'+(errs.length?'<br><span class="bad">'+errs.map(esc).join('<br>')+'</span>':'');
+  $('bulk_txt').value=lines.filter(function(l,i){return !res.results[i].ok}).join('\n');});}
+document.addEventListener('keydown',function(e){if(e.target.closest&&e.target.closest('#frm')){if(e.key=='Enter'){e.preventDefault();save();}if(e.key=='Escape'){resetForm();}}});
+$('f_service').addEventListener('change',fillBr);$('f_branch').addEventListener('input',showBr);
+$('f_branch').addEventListener('change',function(){var b=findBr(this.value);if(b){this.value=b.code;showBr();$('f_amount').focus();}});
+var last=JSON.parse(localStorage.getItem('dep_last')||'{}');if(!"{{bank}}"&&last.bank)$('f_bank').value=last.bank;if(!"{{service}}"&&last.service)$('f_service').value=last.service;
+fillBr();render();if(EDIT){ROWS.find(function(x){return x.id==EDIT.id})||ROWS.unshift(EDIT);render();editRow(EDIT.id);}else $('f_branch').focus();
+</script>
 {% endblock %}
