@@ -266,8 +266,17 @@ def import_payment(con, path, filename):
                       "VALUES('PAYMENT',?,?,?,?,?,?)",
                       (filename, p["from"], p["to"], len(p["items"]), p["total"], "\n".join(p["checks"])))
     bid = cur.lastrowid
+    # Chống trùng hóa đơn: 1 số hóa đơn chỉ tồn tại 1 dòng. Nạp lại / file chồng ngày → thay dòng cũ, không cộng thêm.
     con.execute("DELETE FROM payment_rev WHERE pay_date BETWEEN ? AND ?", (p["from"], p["to"]))
+    seen, p["dup_in_file"], p["replaced"] = set(), 0, 0
     for i in p["items"]:
+        key = i["invoice_no"] or f"{i['contract']}|{i['pay_date']}|{i['amount']}|{i['staff_code']}"
+        if key in seen:
+            p["dup_in_file"] += 1
+            continue
+        seen.add(key)
+        if i["invoice_no"]:
+            p["replaced"] += con.execute("DELETE FROM payment_rev WHERE invoice_no=?", (i["invoice_no"],)).rowcount
         con.execute("INSERT INTO payment_rev(pay_date,contract,subscriber,customer,address,amount,invoice_no,"
                     "staff_code,staff_name,service,bc_name,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                     (i["pay_date"], i["contract"], i["subscriber"], i["customer"], i["address"], i["amount"],
@@ -287,6 +296,9 @@ def import_payment(con, path, filename):
                 con.execute("UPDATE staff_map SET branch_code=? WHERE source='PAYMENT' AND staff_code=?",
                             (sug, code))
     p["new_staff"] = con.execute("SELECT COUNT(*) FROM staff_map WHERE source='PAYMENT'").fetchone()[0] - before
+    if p["dup_in_file"] or p["replaced"]:
+        p["checks"].append(f"Chống trùng: bỏ {p['dup_in_file']} hóa đơn lặp trong file, thay {p['replaced']} hóa đơn "
+                           "đã có từ lần nạp trước (không cộng đôi).")
     return p
 
 

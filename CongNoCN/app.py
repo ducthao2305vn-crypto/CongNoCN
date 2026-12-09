@@ -75,11 +75,11 @@ def active_branches(con):
 # ------------------------------------------------------------------ Tổng quan
 @app.route("/")
 def home():
-    mode = request.args.get("mode", "ngay")
+    mode = request.args.get("mode", "ky")          # mặc định: tháng đang làm việc
     day = request.args.get("day") or (date.today() - timedelta(days=1)).isoformat()
     if mode == "ky":
         d1 = request.args.get("d1") or date.today().replace(day=1).isoformat()
-        d2 = request.args.get("d2") or day
+        d2 = request.args.get("d2") or today()
         if d1 > d2:
             d1, d2 = d2, d1
     else:
@@ -94,9 +94,24 @@ def home():
                                "GROUP BY source").fetchall()
         batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
         tree, grand = ledger.erp_tree(con, db.SERVICES, d1, d2)
+        comp = ledger.compliance(con, d1, d2)
+        charts = {
+            "bccs": ledger.daily_series(con, "BCCS", d1, d2),
+            "pay": ledger.daily_series(con, "PAYMENT", d1, d2),
+            "top": sorted([{"k": n["erp"], "name": n["name"],
+                            "b": round(sum(c["closing"] for c in n["children"] if c["service"] == "BCCS"), 2),
+                            "p": round(sum(c["closing"] for c in n["children"] if c["service"] == "PAYMENT"), 2)}
+                           for n in tree], key=lambda x: -(x["b"] + x["p"]))[:10],
+            "comp": [{"k": (r["erp"] or r["branch"]), "rate": round(r["rate"], 1)} for r in comp if r["rate"] is not None],
+            "aging": [{"k": k, "v": round(v, 2)} for k, v in zip(ledger.AGING_BUCKETS, pay[1]["aging"])],
+        }
+        charts["aging"] = [{"k": b[0], "v": x["v"]} for b, x in zip(ledger.AGING_BUCKETS, charts["aging"])]
         staff_pay = ledger.staff_breakdown(con, "PAYMENT", d1, d2, pay[0])
         staff_bccs = ledger.bccs_staff_revenue(con, d1, d2, bccs[0])
-    return render_template("home.html", staff_pay=staff_pay, staff_bccs=staff_bccs, day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
+    first = date.today().replace(day=1)
+    prev_end = first - timedelta(days=1)
+    return render_template("home.html", today_month=first.isoformat(), today_=today(),
+                           prev_m1=prev_end.replace(day=1).isoformat(), prev_m2=prev_end.isoformat(), charts=charts, staff_pay=staff_pay, staff_bccs=staff_bccs, day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
                            tree=tree, grand=grand)
 
 

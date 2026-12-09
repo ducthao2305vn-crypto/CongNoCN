@@ -179,6 +179,10 @@ def init_db():
         if "dep_bccs" not in cols:        # cấu hình chi nhánh được phép nhập tiền nộp theo dịch vụ
             con.execute("ALTER TABLE branches ADD COLUMN dep_bccs INTEGER NOT NULL DEFAULT 1")
             con.execute("ALTER TABLE branches ADD COLUMN dep_payment INTEGER NOT NULL DEFAULT 1")
+        # chống trùng hóa đơn Payment: dọn bản trùng cũ (giữ dòng mới nhất) rồi khóa duy nhất theo số hóa đơn
+        con.execute("DELETE FROM payment_rev WHERE invoice_no<>'' AND id NOT IN "
+                    "(SELECT MAX(id) FROM payment_rev WHERE invoice_no<>'' GROUP BY invoice_no)")
+        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_pay_invoice ON payment_rev(invoice_no) WHERE invoice_no<>''")
         scols = [r[1] for r in con.execute("PRAGMA table_info(staff_map)")]
         if "first_seen" not in scols:     # NV mới: ngày xuất hiện lần đầu + đã xác nhận mapping chưa
             con.execute("ALTER TABLE staff_map ADD COLUMN first_seen TEXT")

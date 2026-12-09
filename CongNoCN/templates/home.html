@@ -1,10 +1,13 @@
 {% extends "base.html" %}{% from "_summary.html" import table with context %}{% from "_tree.html" import tree_table with context %}{% block body %}
+{% include "_charts.html" %}
 <form class="inline"><label>Xem theo<select name="mode" onchange="this.form.submit()"><option value="ngay" {{'selected' if mode=='ngay'}}>Một ngày</option><option value="ky" {{'selected' if mode=='ky'}}>Từ ngày → đến ngày</option></select></label>
 {% if mode=='ky' %}<label>Từ ngày<input type="date" name="d1" value="{{d1}}"></label><label>Đến ngày<input type="date" name="d2" value="{{d2}}"></label><button>Xem</button>
 {% else %}<label>Ngày xem công nợ<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label>{% endif %}
+<a class="btn g" href="?mode=ky&d1={{today_month}}&d2={{today_}}">Tháng này</a>
+<a class="btn g" href="?mode=ky&d1={{prev_m1}}&d2={{prev_m2}}">Tháng trước</a>
 <span class="muted">Kỳ báo cáo: {{d1}} → {{d2}}</span></form>
-{% for u in new_staff %}<div class="flash err">Có {{u.n}} nhân viên {{u.source}} mới đã tự thêm vào danh mục (đã gợi ý chi nhánh/ERP) → <a href="/mapping/{{u.source}}?only=new">xác nhận</a></div>{% endfor %}
-{% for u in unmapped %}<div class="flash err">Có {{u.n}} user {{u.source}} chưa mapping chi nhánh → <a href="/mapping/{{u.source}}">mapping ngay</a></div>{% endfor %}
+{% for u in new_staff %}<div class="flash err"><b>{{u.n}}</b> nhân viên {{u.source}} mới đã tự thêm vào danh mục (đã gợi ý chi nhánh/ERP) → <a href="/mapping/{{u.source}}?only=new">xác nhận</a></div>{% endfor %}
+{% for u in unmapped %}<div class="flash err"><b>{{u.n}}</b> user {{u.source}} chưa mapping chi nhánh → <a href="/mapping/{{u.source}}">mapping ngay</a></div>{% endfor %}
 <style>.kpi{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.kpi .card{min-width:200px;margin:0}.kpi b{font-size:20px;display:block}
 .tabs{display:flex;gap:4px;border-bottom:2px solid #1f3b57;margin-top:8px}.tabs a{padding:8px 14px;background:#dfe6ee;color:#1f3b57;text-decoration:none;border-radius:4px 4px 0 0;cursor:pointer}.tabs a.on{background:#1f3b57;color:#fff}
 .pane{display:none;padding-top:10px}.pane.on{display:block}</style>
@@ -14,6 +17,25 @@
 <div class="card">Payment – chờ khách chuyển khoản<b>{{pay[1].closing|m}}</b><span class="muted">Gạch nợ {{pay[1].rev|m}} · Khách CK {{pay[1].dep|m}}</span></div>
 <div class="card">Tổng công nợ<b>{{(bccs[1].closing+pay[1].closing)|m}}</b></div>
 </div>
+<div class="viz-root"><div class="charts">
+<div class="chart"><h4>BCCS – Doanh thu và Tiền nộp theo ngày</h4><div class="sub">USD · rê chuột để xem số</div><div id="c1"></div></div>
+<div class="chart"><h4>Dư nợ cuối ngày</h4><div class="sub">BCCS và Payment, USD</div><div id="c2"></div></div>
+<div class="chart"><h4>Top 10 đối tượng ERP theo dư nợ cuối kỳ</h4><div class="sub">BCCS + Payment, USD</div><div id="c3"></div></div>
+<div class="chart"><h4>Tỷ lệ nộp BCCS đúng hạn theo đơn vị</h4><div class="sub">% số ngày bán nộp đủ trong hạn · <a href="/tuan-thu?d1={{d1}}&d2={{d2}}">chi tiết</a></div><div id="c4"></div></div>
+<div class="chart"><h4>Payment – Gạch nợ và Khách chuyển khoản theo ngày</h4><div class="sub">USD</div><div id="c5"></div></div>
+<div class="chart"><h4>Payment – Tuổi nợ cước chờ chuyển khoản</h4><div class="sub">tính đến {{d2}}, USD</div><div id="c6"></div></div>
+</div></div>
+<script>
+(function(){var C={{charts|tojson}},S1='#257de0',S2='#f47230';
+var L1=C.bccs.map(function(x){return x.day});
+vBars('c1',L1,[{name:'Doanh thu',color:S1,values:C.bccs.map(function(x){return x.rev})},{name:'Đã nộp',color:S2,values:C.bccs.map(function(x){return x.dep})}]);
+vLine('c2',L1,[{name:'BCCS',color:S1,values:C.bccs.map(function(x){return x.bal})},{name:'Payment',color:S2,values:C.pay.map(function(x){return x.bal})}]);
+hBars('c3',C.top,[{name:'BCCS',key:'b',color:function(){return S1}},{name:'Payment',key:'p',color:function(){return S2}}]);
+hBars('c4',C.comp,[{name:'Đúng hạn',key:'rate',color:function(r){return r.rate>=95?'#1e8449':r.rate>=80?'#d68910':'#c0392b'}}],{pct:true,max:100});
+vBars('c5',C.pay.map(function(x){return x.day}),[{name:'Gạch nợ',color:S1,values:C.pay.map(function(x){return x.rev})},{name:'Khách CK',color:S2,values:C.pay.map(function(x){return x.dep})}]);
+hBars('c6',C.aging,[{name:'Còn nợ',key:'v',color:function(){return S1}}]);
+})();
+</script>
 <div class="tabs"><a data-t="erp">Theo đối tượng ERP</a><a data-t="bccs">Chi tiết BCCS</a><a data-t="pay">Chi tiết Payment</a></div>
 <div class="pane" id="p_erp">{{ tree_table(tree, grand, 'ALL') }}</div>
 <div class="pane" id="p_bccs"><h3>Công nợ BCCS theo đơn vị {{d1}} → {{d2}} <span class="muted">— bán ngày N phải nộp trước 10h ngày N+1</span></h3>

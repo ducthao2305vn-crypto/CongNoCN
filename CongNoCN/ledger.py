@@ -473,3 +473,23 @@ def compliance(con, d1, d2, asof=None):
         })
     out.sort(key=lambda r: (r["rate"] is None, r["rate"] if r["rate"] is not None else 0, -r["overdue_now"]))
     return out
+
+
+def daily_series(con, service, d1, d2):
+    """Theo từng ngày trong kỳ: doanh thu, tiền nộp, dư nợ cuối ngày (toàn công ty) — cho biểu đồ."""
+    items, dep = load(con, service, d2)
+    rev, pay = defaultdict(float), defaultdict(float)
+    for its in items.values():
+        for dt, _, a in its:
+            rev[dt] += a
+    for dp in dep.values():
+        for dt, a in dp.items():
+            pay[dt] += a
+    bal = sum(a for dt, a in rev.items() if dt < d1) - sum(a for dt, a in pay.items() if dt < d1)
+    out, x = [], d(d1)
+    while x <= d(d2):
+        k = x.isoformat()
+        bal += rev.get(k, 0.0) - pay.get(k, 0.0)
+        out.append({"day": k, "rev": round(rev.get(k, 0.0), 2), "dep": round(pay.get(k, 0.0), 2), "bal": round(bal, 2)})
+        x += timedelta(days=1)
+    return out
