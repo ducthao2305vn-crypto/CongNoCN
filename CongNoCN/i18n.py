@@ -293,6 +293,12 @@ EN = {
     "Không có đơn vị nào có doanh thu hoặc còn nợ ngày này.": "No unit has sales or outstanding on this day.",
     "✓ Đã copy ảnh – dán (Ctrl+V) vào tin nhắn": "✓ Image copied – paste (Ctrl+V) into your message",
     "Không copy được ảnh, hãy dùng Tải ảnh": "Could not copy image, use Download image", "✓ Đã copy chữ": "✓ Text copied",
+    "Xóa các số dư đầu kỳ đã tích?": "Delete the ticked opening balances?", "Xóa các dòng đã tích": "Delete ticked rows",
+    "Xóa toàn bộ số dư đầu kỳ của": "Delete all opening balances of", "Cả BCCS + PAYMENT": "Both BCCS + PAYMENT", "Xóa toàn bộ": "Delete all",
+    "Xóa TOÀN BỘ số dư đầu kỳ ": "Delete ALL opening balances ", "? Không hoàn tác được.": "? This cannot be undone.",
+    "Đã xóa": "Deleted", "số dư đầu kỳ": "opening balances",
+    "Sửa số dư sai: nhập lại đúng dịch vụ + chi nhánh ở ô phía trên (ghi đè), hoặc nạp lại file Excel (ghi đè các dòng có trong file). Xóa: bấm \"xóa\" ở từng dòng, tích nhiều dòng, hoặc xóa toàn bộ rồi nạp lại.":
+        "To fix a wrong balance: re-enter the same service + branch above (overwrites) or re-import the Excel file (overwrites rows in the file). To delete: click \"delete\" on a row, tick several rows, or delete all and re-import.",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

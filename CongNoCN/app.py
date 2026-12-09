@@ -506,6 +506,17 @@ def branches():
             elif f.get("action") == "dep_toggle":
                 col = "dep_bccs" if f["service"] == "BCCS" else "dep_payment"
                 con.execute(f"UPDATE branches SET {col}=1-{col} WHERE code=?", (f["code"],))
+            elif f.get("action") == "del_opening":
+                keys = f.getlist("op")                      # "SERVICE|BRANCH"
+                for k in keys:
+                    s, b = k.split("|", 1)
+                    con.execute("DELETE FROM openings WHERE service=? AND branch_code=?", (s, b))
+                flash(f"Đã xóa {len(keys)} số dư đầu kỳ", "ok")
+                return redirect(url_for("branches") + "#op")
+            elif f.get("action") == "del_opening_all":
+                n = con.execute("DELETE FROM openings WHERE service=? OR ?=''", (f.get("service", ""), f.get("service", ""))).rowcount
+                flash(f"Đã xóa {n} số dư đầu kỳ", "ok")
+                return redirect(url_for("branches") + "#op")
             elif f.get("action") == "opening":
                 if f.get("amount", "").strip():
                     con.execute("INSERT OR REPLACE INTO openings VALUES(?,?,?,?)",
@@ -516,7 +527,7 @@ def branches():
             flash("Đã lưu", "ok")
             return redirect(url_for("branches"))
         rows = con.execute("SELECT * FROM branches ORDER BY active DESC, code").fetchall()
-        ops = con.execute("SELECT o.*, b.name FROM openings o LEFT JOIN branches b ON b.code=o.branch_code "
+        ops = con.execute("SELECT o.*, b.name, b.erp_code FROM openings o LEFT JOIN branches b ON b.code=o.branch_code "
                           "ORDER BY service, branch_code").fetchall()
         return render_template("branches.html", rows=rows, ops=ops, branches=active_branches(con), today=today())
 

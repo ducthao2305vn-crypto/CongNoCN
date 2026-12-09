@@ -24,5 +24,12 @@
 <label>Nạp từ Excel (cột: Dịch vụ, Mã chi nhánh hoặc Mã ERP, Ngày chốt, Số dư)<input type="file" name="file" accept=".xls,.xlsx" required></label>
 <button>Nạp số dư</button><a class="btn g" href="/chi-nhanh/mau-so-du">Tải file mẫu</a></form>
 <p class="muted">Số dư đầu kỳ được coi là đã đến hạn. Không nạp doanh thu/nộp tiền trước ngày này để tránh tính trùng.</p></div>
-<table><tr><th>Dịch vụ</th><th>Chi nhánh</th><th>Ngày</th><th class="n">Số dư</th></tr>{% for o in ops %}<tr><td>{{o.service}}</td><td>{{o.branch_code}} - {{o.name}}</td><td>{{o.as_of}}</td><td class="n">{{o.amount|m}}</td></tr>{% endfor %}</table>
+<form method="post" id="op" onsubmit="return confirm('Xóa các số dư đầu kỳ đã tích?')"><input type="hidden" name="action" value="del_opening">
+<table style="width:auto"><tr><th><input type="checkbox" title="chọn tất cả" onclick="document.querySelectorAll('.opc').forEach(c=>c.checked=this.checked)"></th><th>Dịch vụ</th><th>Chi nhánh</th><th>Mã ERP</th><th>Ngày</th><th class="n">Số dư</th><th></th></tr>
+{% for o in ops %}<tr><td><input type="checkbox" class="opc" name="op" value="{{o.service}}|{{o.branch_code}}"></td><td>{{o.service}}</td><td>{{o.branch_code}} - {{o.name}}</td><td>{{o.erp_code or ''}}</td><td>{{o.as_of}}</td><td class="n">{{o.amount|m}}</td>
+<td><button class="del" name="op" value="{{o.service}}|{{o.branch_code}}" onclick="document.querySelectorAll('.opc').forEach(c=>c.checked=false)">xóa</button></td></tr>{% endfor %}</table>
+{% if ops %}<button class="del" style="padding:7px 12px">Xóa các dòng đã tích</button>{% endif %}</form>
+{% if ops %}<form method="post" class="inline" style="margin-top:8px" onsubmit="return confirm('Xóa TOÀN BỘ số dư đầu kỳ '+(this.service.value||'BCCS + PAYMENT')+'? Không hoàn tác được.')"><input type="hidden" name="action" value="del_opening_all">
+<label>Xóa toàn bộ số dư đầu kỳ của<select name="service"><option value="">Cả BCCS + PAYMENT</option>{% for x in SERVICES %}<option>{{x}}</option>{% endfor %}</select></label><button class="del" style="padding:7px 12px">Xóa toàn bộ</button></form>{% endif %}
+<p class="muted">Sửa số dư sai: nhập lại đúng dịch vụ + chi nhánh ở ô phía trên (ghi đè), hoặc nạp lại file Excel (ghi đè các dòng có trong file). Xóa: bấm "xóa" ở từng dòng, tích nhiều dòng, hoặc xóa toàn bộ rồi nạp lại.</p>
 {% endblock %}
