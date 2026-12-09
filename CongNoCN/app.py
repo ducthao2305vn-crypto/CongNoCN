@@ -84,9 +84,13 @@ def deposits():
             except ValueError:
                 flash("Số tiền không hợp lệ", "err")
                 return redirect(url_for("deposits", day=f.get("dep_date")))
-            if not con.execute("SELECT 1 FROM branches WHERE code=?", (f["branch_code"],)).fetchone():
+            b = con.execute("SELECT * FROM branches WHERE code=?", (f["branch_code"],)).fetchone()
+            if not b:
                 flash(f"Không có chi nhánh mã '{f['branch_code']}'", "err")
                 return redirect(url_for("deposits", day=f.get("dep_date")))
+            if not f.get("id") and not b["dep_bccs" if f["service"] == "BCCS" else "dep_payment"]:
+                flash(f"Chi nhánh {b['code']} đang TẮT nhập tiền {f['service']} (menu Chi nhánh / Số dư đầu → Cấu hình nhập tiền)", "err")
+                return redirect(url_for("deposits", day=f.get("dep_date"), service=f["service"]))
             vals = (f["dep_date"], f["branch_code"], amount, f["bank"], f["service"], f.get("note", "").strip())
             if f.get("id"):
                 con.execute("UPDATE deposits SET dep_date=?,branch_code=?,amount=?,bank=?,service=?,note=? WHERE id=?",
@@ -280,6 +284,14 @@ def branches():
                 con.execute("INSERT INTO branches(code,name,active) VALUES(?,?,?) ON CONFLICT(code) DO UPDATE "
                             "SET name=excluded.name, active=excluded.active",
                             (f["code"].strip(), f["name"].strip(), 1 if f.get("active") else 0))
+            elif f.get("action") == "dep_cfg":
+                on = set(f.getlist("on"))          # giá trị dạng "BCCS|BC01", "PAYMENT|BC01"
+                for b in con.execute("SELECT code FROM branches").fetchall():
+                    con.execute("UPDATE branches SET dep_bccs=?, dep_payment=? WHERE code=?",
+                                (int(f"BCCS|{b['code']}" in on), int(f"PAYMENT|{b['code']}" in on), b["code"]))
+            elif f.get("action") == "dep_toggle":
+                col = "dep_bccs" if f["service"] == "BCCS" else "dep_payment"
+                con.execute(f"UPDATE branches SET {col}=1-{col} WHERE code=?", (f["code"],))
             elif f.get("action") == "opening":
                 if f.get("amount", "").strip():
                     con.execute("INSERT OR REPLACE INTO openings VALUES(?,?,?,?)",

@@ -5,6 +5,16 @@
 <label>Mã<input name="code" required></label><label>Tên<input name="name" required style="width:260px"></label>
 <label>Dùng<input type="checkbox" name="active" checked></label><button>Lưu</button></form></div>
 <table><tr><th>Mã</th><th>Tên</th><th>Dùng</th></tr>{% for r in rows %}<tr><td>{{r.code}}</td><td>{{r.name}}</td><td>{{'✓' if r.active}}</td></tr>{% endfor %}</table>
+<h2 id="cfg">Cấu hình nhập tiền nộp</h2>
+<p class="muted">Bật/tắt chi nhánh được phép chọn ở màn hình <b>Nhập tiền nộp</b>, riêng cho BCCS và Payment. Tắt chỉ ẩn khỏi ô chọn khi nhập tiền mới; dữ liệu, báo cáo và tiền đã nhập vẫn giữ nguyên. Bấm nút để bật/tắt ngay, hoặc tích nhiều ô rồi "Lưu cấu hình".</p>
+<form method="post"><input type="hidden" name="action" value="dep_cfg">
+<table style="width:auto"><tr><th>Mã</th><th>Tên</th><th>Mã ERP</th><th>Nhập tiền BCCS <input type="checkbox" title="chọn tất cả" onclick="document.querySelectorAll('.cb').forEach(c=>c.checked=this.checked)"></th><th>Nhập tiền Payment <input type="checkbox" title="chọn tất cả" onclick="document.querySelectorAll('.cp').forEach(c=>c.checked=this.checked)"></th></tr>
+{% for r in rows if r.code != UNMAPPED %}<tr style="{{'opacity:.5' if not r.active}}"><td>{{r.code}}</td><td>{{r.name}}</td><td class="muted">{{r.erp_code or ''}}</td>
+<td><input type="checkbox" class="cb" name="on" value="BCCS|{{r.code}}" {{'checked' if r.dep_bccs}}> <button form="t_b_{{loop.index}}" class="{{'' if r.dep_bccs else 'del'}}" style="padding:2px 8px">{{'ON' if r.dep_bccs else 'OFF'}}</button></td>
+<td><input type="checkbox" class="cp" name="on" value="PAYMENT|{{r.code}}" {{'checked' if r.dep_payment}}> <button form="t_p_{{loop.index}}" class="{{'' if r.dep_payment else 'del'}}" style="padding:2px 8px">{{'ON' if r.dep_payment else 'OFF'}}</button></td></tr>{% endfor %}
+</table><button>Lưu cấu hình</button></form>
+{% for r in rows if r.code != UNMAPPED %}<form id="t_b_{{loop.index}}" method="post"><input type="hidden" name="action" value="dep_toggle"><input type="hidden" name="service" value="BCCS"><input type="hidden" name="code" value="{{r.code}}"></form>
+<form id="t_p_{{loop.index}}" method="post"><input type="hidden" name="action" value="dep_toggle"><input type="hidden" name="service" value="PAYMENT"><input type="hidden" name="code" value="{{r.code}}"></form>{% endfor %}
 <h2>Số dư công nợ đầu kỳ (khi bắt đầu dùng phần mềm)</h2>
 <div class="card"><form method="post" class="inline"><input type="hidden" name="action" value="opening">
 <label>Dịch vụ<select name="service">{% for x in SERVICES %}<option>{{x}}</option>{% endfor %}</select></label>
