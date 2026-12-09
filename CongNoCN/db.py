@@ -135,6 +135,12 @@ CREATE TABLE IF NOT EXISTS deposits(
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_dep ON deposits(service, dep_date);
+-- Khách chuyển khoản ghi nhận theo từng hóa đơn cước (invoice_no ổn định khi nạp lại file)
+CREATE TABLE IF NOT EXISTS pay_match(
+    invoice_no TEXT PRIMARY KEY,
+    deposit_id INTEGER NOT NULL,
+    amount REAL NOT NULL
+);
 -- Số dư đầu kỳ khi bắt đầu dùng phần mềm
 CREATE TABLE IF NOT EXISTS openings(
     service TEXT NOT NULL,

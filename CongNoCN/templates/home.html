@@ -16,11 +16,10 @@
 </div>
 <div class="tabs"><a data-t="erp">Theo đối tượng ERP</a><a data-t="bccs">Chi tiết BCCS</a><a data-t="pay">Chi tiết Payment</a></div>
 <div class="pane" id="p_erp">{{ tree_table(tree, grand, 'ALL') }}</div>
-<div class="pane" id="p_bccs"><h3>Công nợ BCCS {{d1}} → {{d2}} <span class="muted">— bán ngày N phải nộp trước 10h ngày N+1</span></h3>
-<label><input type="checkbox" onchange="document.querySelectorAll('#p_bccs table.sum').forEach(t=>t.classList.toggle('shownv',this.checked))"> Hiện nhân viên còn nợ</label>&nbsp;&nbsp;
+<div class="pane" id="p_bccs"><h3>Công nợ BCCS theo đơn vị {{d1}} → {{d2}} <span class="muted">— bán ngày N phải nộp trước 10h ngày N+1</span></h3>
 <label><input type="checkbox" onchange="document.querySelectorAll('#p_bccs table.sum').forEach(t=>t.classList.toggle('noag',!this.checked))"> Hiện tuổi nợ</label>
-{{ table(bccs[0], bccs[1], 'BCCS', mode=='ngay', d2, False, staff_bccs) }}</div>
-<div class="pane" id="p_pay"><h3>Công nợ PAYMENT {{d1}} → {{d2}} <span class="muted">— chờ khách chuyển khoản · bấm "KH" để xem từng khách hàng</span></h3>
+{{ table(bccs[0], bccs[1], 'BCCS', mode=='ngay', d2, False) }}</div>
+<div class="pane" id="p_pay"><h3>Công nợ PAYMENT {{d1}} → {{d2}} <span class="muted">— chờ khách chuyển khoản · tích "Hiện nhân viên" để xem theo user gạch nợ, bấm "HĐ" để xem/ghi nhận từng hóa đơn</span></h3>
 <label><input type="checkbox" onchange="document.querySelectorAll('#p_pay table.sum').forEach(t=>t.classList.toggle('shownv',this.checked))"> Hiện nhân viên còn nợ</label>&nbsp;&nbsp;
 <label><input type="checkbox" onchange="document.querySelectorAll('#p_pay table.sum').forEach(t=>t.classList.toggle('noag',!this.checked))"> Hiện tuổi nợ</label>
 {{ table(pay[0], pay[1], 'PAYMENT', mode=='ngay', d2, False, staff_pay) }}</div>

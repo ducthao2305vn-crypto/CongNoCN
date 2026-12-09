@@ -180,25 +180,45 @@ def statement(con, service, branch, d1, d2):
     return opening, out, deps
 
 
-def payment_outstanding(con, branch, asof):
-    """Danh sách hóa đơn cước còn chờ khách chuyển khoản (FIFO) của 1 chi nhánh."""
+def payment_alloc(con, branch, asof):
+    """Phân bổ tiền khách chuyển khoản vào từng hóa đơn cước của 1 chi nhánh, tính đến hết ngày asof.
+
+    1. Tiền nộp được GHI NHẬN THEO HÓA ĐƠN (bảng pay_match) trả đúng hóa đơn đó.
+    2. Tiền nộp nhập chung cho chi nhánh (không gắn hóa đơn) trả số dư đầu kỳ trước, rồi FIFO hóa đơn cũ nhất.
+    """
     expr = branch_expr("PAYMENT", "r")
-    inv = con.execute(f"SELECT * FROM payment_rev r WHERE pay_date<=? AND {expr}=? ORDER BY pay_date, id",
-                      (asof, branch)).fetchall()
-    paid = con.execute("SELECT COALESCE(SUM(amount),0) FROM deposits WHERE service='PAYMENT' AND branch_code=? "
-                       "AND dep_date<=?", (branch, asof)).fetchone()[0]
+    inv = [dict(r) for r in con.execute(
+        f"SELECT r.*, m.deposit_id m_dep, m.amount m_amt, d.dep_date m_date, d.bank m_bank FROM payment_rev r "
+        "LEFT JOIN pay_match m ON m.invoice_no=r.invoice_no LEFT JOIN deposits d ON d.id=m.deposit_id "
+        f"WHERE r.pay_date<=? AND {expr}=? ORDER BY r.pay_date, r.id", (asof, branch))]
+    total_dep = con.execute("SELECT COALESCE(SUM(amount),0) FROM deposits WHERE service='PAYMENT' AND branch_code=? "
+                            "AND dep_date<=?", (branch, asof)).fetchone()[0]
+    matched = con.execute("SELECT COALESCE(SUM(m.amount),0) FROM pay_match m JOIN deposits d ON d.id=m.deposit_id "
+                          "WHERE d.branch_code=? AND d.service='PAYMENT' AND d.dep_date<=?", (branch, asof)).fetchone()[0]
+    free = total_dep - matched
     op = con.execute("SELECT amount FROM openings WHERE service='PAYMENT' AND branch_code=? AND as_of<=?",
                      (branch, asof)).fetchone()
-    if op:
-        paid -= op["amount"]
-    out = []
+    opening = op["amount"] if op else 0.0
+    op_paid = min(max(free, 0.0), max(opening, 0.0))
+    free -= op_paid
     for r in inv:
-        take = min(max(paid, 0.0), r["amount"])
-        paid -= take
-        left = r["amount"] - take
-        if left > 0.005:
-            out.append({**dict(r), "left": left, "days": (d(asof) - d(r["pay_date"])).days})
-    return out
+        if r["m_dep"] and r["m_date"] and r["m_date"] <= asof:
+            paid = min(r["m_amt"], r["amount"])
+            r["how"] = f"CK {r['m_date']} {r['m_bank']}"
+        else:
+            paid = min(max(free, 0.0), r["amount"]) if r["amount"] > 0 else 0.0
+            free -= paid
+            r["how"] = "phân bổ tiền nộp chung" if paid > 0.005 else ""
+        r["paid"] = paid
+        r["left"] = r["amount"] - paid
+        r["days"] = (d(asof) - d(r["pay_date"])).days
+    return inv, {"opening": opening, "opening_left": opening - op_paid, "unallocated": max(free, 0.0)}
+
+
+def payment_outstanding(con, branch, asof, include_paid=False):
+    """Hóa đơn cước còn chờ khách chuyển khoản của 1 chi nhánh."""
+    inv, _ = payment_alloc(con, branch, asof)
+    return inv if include_paid else [r for r in inv if r["left"] > 0.005]
 
 
 def mapping_check(con, day):
@@ -226,6 +246,8 @@ def staff_breakdown(con, service, d1, d2, branch_rows):
     BCCS: doanh thu NV lấy từ CT_NV theo mapping NV; nếu chi nhánh lấy số từ TH_CN thì phần chênh
     giữa TH_CN và tổng NV hiện thành dòng "Chênh lệch TH_CN / không có NV".
     """
+    if service == "PAYMENT":
+        return _staff_payment(con, d1, d2, branch_rows)
     lag = 1 if service == "BCCS" else 0
     if service == "BCCS":
         q = (f"SELECT rev_date dt, {branch_expr('BCCS','r')} br, staff_code sc, MAX(staff_name) sn, SUM(amount) amt "
@@ -286,6 +308,49 @@ def staff_breakdown(con, service, d1, d2, branch_rows):
         for s in lst:
             if service != "BCCS":
                 s["overdue"] = None
+            s["oldest_days"] = (d(d2) - d(s["oldest"])).days if s["oldest"] else None
+        out[br] = lst
+    return out
+
+
+
+def _staff_payment(con, d1, d2, branch_rows):
+    """Công nợ Payment theo user gạch nợ, cộng từ từng hóa đơn (đã ghi nhận CK hoặc phân bổ)."""
+    prev = (d(d1) - timedelta(days=1)).isoformat()
+    out = {}
+    for row in branch_rows:
+        br = row["branch"]
+        now, info = payment_alloc(con, br, d2)
+        before = {r["id"]: r["paid"] for r in payment_alloc(con, br, prev)[0]}
+        _, info_b = payment_alloc(con, br, prev)
+        st = {}
+        for r in now:
+            s = st.setdefault(r["staff_code"], {"code": r["staff_code"], "name": r["staff_name"] or "",
+                                                "opening": 0.0, "rev": 0.0, "dep": 0.0, "closing": 0.0,
+                                                "overdue": None, "oldest": None, "n_open": 0})
+            pb = before.get(r["id"], 0.0)
+            if r["pay_date"] < d1:
+                s["opening"] += r["amount"] - pb
+            else:
+                s["rev"] += r["amount"]
+            s["dep"] += r["paid"] - pb
+            s["closing"] += r["left"]
+            if r["left"] > 0.005:
+                s["n_open"] += 1
+                if s["oldest"] is None or r["pay_date"] < s["oldest"]:
+                    s["oldest"] = r["pay_date"]
+        if abs(info["opening"]) > 0.005:
+            st["(Số dư đầu kỳ)"] = {"code": "(Số dư đầu kỳ)", "name": "", "opening": info_b["opening_left"],
+                                    "rev": 0.0, "dep": info_b["opening_left"] - info["opening_left"],
+                                    "closing": info["opening_left"], "overdue": None, "oldest": None, "n_open": 0}
+        if info["unallocated"] > 0.005:
+            st["(Tiền nộp thừa chưa phân bổ)"] = {"code": "(Tiền nộp thừa chưa phân bổ)", "name": "", "opening": 0.0,
+                                                  "rev": 0.0, "dep": info["unallocated"],
+                                                  "closing": -info["unallocated"], "overdue": None, "oldest": None,
+                                                  "n_open": 0}
+        lst = [s for s in st.values() if any(abs(s[k]) > 0.005 for k in ("opening", "rev", "dep", "closing"))]
+        lst.sort(key=lambda s: (s["code"].startswith("("), -s["closing"]))
+        for s in lst:
             s["oldest_days"] = (d(d2) - d(s["oldest"])).days if s["oldest"] else None
         out[br] = lst
     return out

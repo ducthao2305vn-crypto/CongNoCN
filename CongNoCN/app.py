@@ -67,9 +67,8 @@ def home():
                                "GROUP BY source").fetchall()
         batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
         tree, grand = ledger.erp_tree(con, db.SERVICES, d1, d2)
-        staff_bccs = ledger.staff_breakdown(con, "BCCS", d1, d2, bccs[0])
         staff_pay = ledger.staff_breakdown(con, "PAYMENT", d1, d2, pay[0])
-    return render_template("home.html", staff_bccs=staff_bccs, staff_pay=staff_pay, day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
+    return render_template("home.html", staff_pay=staff_pay, day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
                            tree=tree, grand=grand)
 
 
@@ -114,6 +113,7 @@ def deposit_delete(i):
     with db.connect() as con:
         r = con.execute("SELECT dep_date FROM deposits WHERE id=?", (i,)).fetchone()
         con.execute("DELETE FROM deposits WHERE id=?", (i,))
+        con.execute("DELETE FROM pay_match WHERE deposit_id=?", (i,))
     flash("Đã xóa", "ok")
     return redirect(url_for("deposits", day=r["dep_date"] if r else today()))
 
@@ -448,7 +448,7 @@ def report():
     kind, d1, d2 = period_from_args(request.args)
     with db.connect() as con:
         rows, tot = ledger.summary(con, service, d1, d2)
-        staff = ledger.staff_breakdown(con, service, d1, d2, rows)
+        staff = ledger.staff_breakdown(con, service, d1, d2, rows) if service == "PAYMENT" else None
     if request.args.get("xlsx"):
         head = ["Mã CN", "Chi nhánh", "Mã ERP", "Dư nợ đầu kỳ", "Doanh thu", "Đã nộp", "Dư nợ cuối kỳ"]
         if service == "BCCS":
@@ -485,19 +485,77 @@ def ledger_view():
 
 @app.route("/cuoc-ton")
 def payment_open():
+    """Công nợ Payment chi tiết từng hóa đơn: lọc theo chi nhánh, nhân viên gạch nợ, khách hàng."""
     branch = request.args.get("branch", "")
+    staff = request.args.get("staff", "")
+    q = request.args.get("q", "").strip().lower()
     asof = request.args.get("asof") or today()
+    show_paid = bool(request.args.get("paid"))
     with db.connect() as con:
         brs = con.execute("SELECT * FROM branches ORDER BY active DESC, code").fetchall()
-        rows = ledger.payment_outstanding(con, branch, asof) if branch else []
+        rows, info = ledger.payment_alloc(con, branch, asof) if branch else ([], {})
+        staffs = sorted({(r["staff_code"], r["staff_name"] or "") for r in rows})
+    if staff:
+        rows = [r for r in rows if r["staff_code"] == staff]
+    if q:
+        rows = [r for r in rows if q in " ".join(str(r[k] or "") for k in ("contract", "subscriber", "customer",
+                                                                           "invoice_no", "address")).lower()]
+    if not show_paid:
+        rows = [r for r in rows if r["left"] > 0.005]
     if request.args.get("xlsx") and branch:
-        data = [[r["pay_date"], r["days"], r["contract"], r["subscriber"], r["customer"], r["address"],
-                 r["service"], r["staff_code"], r["invoice_no"], r["amount"], r["left"]] for r in rows]
-        return xlsx(f"CuocChoChuyenKhoan_{branch}_{asof}.xlsx", f"CƯỚC CHỜ KHÁCH CHUYỂN KHOẢN - {branch} - {asof}",
-                    ["Ngày gạch nợ", "Số ngày", "Hợp đồng", "Mã KH", "Tên KH", "Địa chỉ", "Dịch vụ",
-                     "NV gạch nợ", "Số HĐ", "Số tiền", "Còn nợ"], data)
-    return render_template("payment_open.html", branch=branch, asof=asof, brs=brs, rows=rows,
+        data = [[r["pay_date"], r["days"], r["staff_code"], r["staff_name"], r["contract"], r["subscriber"],
+                 r["customer"], r["address"], r["service"], r["invoice_no"], r["amount"], r["paid"], r["left"],
+                 r["how"]] for r in rows]
+        return xlsx(f"CongNoPayment_HoaDon_{branch}_{asof}.xlsx", f"CÔNG NỢ PAYMENT THEO HÓA ĐƠN - {branch} - {asof}",
+                    ["Ngày gạch nợ", "Số ngày", "NV gạch nợ", "Tên NV", "Hợp đồng", "Mã KH", "Tên KH", "Địa chỉ",
+                     "Dịch vụ", "Số HĐ", "Số tiền", "Đã CK", "Còn nợ", "Ghi nhận"], data)
+    return render_template("payment_open.html", branch=branch, staff=staff, q=q, asof=asof, show_paid=show_paid,
+                           brs=brs, rows=rows, info=info, staffs=staffs, today=today(),
                            total=sum(r["left"] for r in rows))
+
+
+@app.post("/cuoc-ton/ck")
+def payment_mark():
+    """Ghi nhận khách đã chuyển khoản cho các hóa đơn được tích: tạo 1 khoản nộp PAYMENT cho chi nhánh."""
+    f = request.form
+    inv_nos = f.getlist("inv")
+    back = f.get("back") or url_for("payment_open")
+    if not inv_nos:
+        flash("Chưa tích hóa đơn nào", "err")
+        return redirect(back)
+    with db.connect() as con:
+        expr = ledger.branch_expr("PAYMENT", "r")
+        rows, _ = ledger.payment_alloc(con, f["branch"], f["dep_date"])
+        left = {r["invoice_no"]: r for r in rows if r["left"] > 0.005 and not r["m_dep"]}
+        pick = [left[i] for i in inv_nos if i in left]
+        if not pick:
+            flash("Các hóa đơn đã chọn không còn nợ (hoặc đã ghi nhận) tại ngày CK", "err")
+            return redirect(back)
+        amt = sum(r["left"] for r in pick)
+        note = (f.get("note") or "").strip()
+        note = (note + " | " if note else "") + f"CK {len(pick)} HĐ: " + ", ".join(
+            (r["customer"] or r["contract"])[:25] for r in pick[:5]) + ("…" if len(pick) > 5 else "")
+        cur = con.execute("INSERT INTO deposits(dep_date,branch_code,amount,bank,service,note) VALUES(?,?,?,?,'PAYMENT',?)",
+                          (f["dep_date"], f["branch"], amt, f["bank"], note))
+        for r in pick:
+            con.execute("INSERT OR REPLACE INTO pay_match(invoice_no,deposit_id,amount) VALUES(?,?,?)",
+                        (r["invoice_no"], cur.lastrowid, r["left"]))
+    flash(f"Đã ghi nhận khách chuyển khoản {amt:,.2f} cho {len(pick)} hóa đơn", "ok")
+    return redirect(back)
+
+
+@app.post("/cuoc-ton/bo-ck")
+def payment_unmark():
+    """Bỏ ghi nhận CK của 1 hóa đơn: trừ lại số tiền khỏi khoản nộp đã tạo."""
+    inv = request.form["inv"]
+    with db.connect() as con:
+        m = con.execute("SELECT * FROM pay_match WHERE invoice_no=?", (inv,)).fetchone()
+        if m:
+            con.execute("DELETE FROM pay_match WHERE invoice_no=?", (inv,))
+            con.execute("UPDATE deposits SET amount=amount-? WHERE id=?", (m["amount"], m["deposit_id"]))
+            con.execute("DELETE FROM deposits WHERE id=? AND amount<=0.005", (m["deposit_id"],))
+    flash("Đã bỏ ghi nhận chuyển khoản của hóa đơn", "ok")
+    return redirect(request.form.get("back") or url_for("payment_open"))
 
 
 def xlsx(fname, title, head, data):

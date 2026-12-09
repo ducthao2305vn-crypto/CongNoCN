@@ -1,10 +1,29 @@
 {% extends "base.html" %}{% block body %}
-<h2>Cước đã gạch nợ — chờ khách chuyển khoản</h2>
+<h2>Công nợ Payment theo hóa đơn</h2>
 <div class="card"><form class="inline">
-<label>Chi nhánh<select name="branch">{% for b in brs %}<option value="{{b.code}}" {{'selected' if b.code==branch}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></label>
-<label>Đến ngày<input type="date" name="asof" value="{{asof}}"></label><button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form>
-<p class="muted">Tiền chuyển khoản (dịch vụ PAYMENT) của chi nhánh được trừ dần vào các hóa đơn gạch nợ cũ nhất trước.</p></div>
-{% if branch %}<p>Tổng còn chờ: <b>{{total|m}}</b> ({{rows|length}} hóa đơn)</p>
-<table><tr><th>Ngày gạch nợ</th><th class="n">Số ngày</th><th>Hợp đồng</th><th>Mã KH</th><th>Tên KH</th><th>Địa chỉ</th><th>DV</th><th>NV gạch nợ</th><th class="n">Số tiền</th><th class="n">Còn nợ</th></tr>
-{% for r in rows %}<tr><td>{{r.pay_date}}</td><td class="n">{{r.days}}</td><td>{{r.contract}}</td><td>{{r.subscriber}}</td><td>{{r.customer}}</td><td>{{r.address}}</td><td>{{r.service}}</td><td>{{r.staff_code}}</td><td class="n">{{r.amount|m}}</td><td class="n">{{r.left|m}}</td></tr>{% endfor %}</table>{% endif %}
+<label>Chi nhánh<select name="branch" onchange="this.form.staff.value='';this.form.submit()"><option value="">-- chọn --</option>{% for b in brs %}<option value="{{b.code}}" {{'selected' if b.code==branch}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></label>
+<label>NV gạch nợ<select name="staff"><option value="">Tất cả</option>{% for c,n in staffs %}<option value="{{c}}" {{'selected' if c==staff}}>{{c}} - {{n}}</option>{% endfor %}</select></label>
+<label>Tìm KH / HĐ / hợp đồng<input name="q" value="{{q}}"></label>
+<label>Đến ngày<input type="date" name="asof" value="{{asof}}"></label>
+<label style="flex-direction:row;gap:4px"><input type="checkbox" name="paid" value="1" {{'checked' if show_paid}}> Hiện cả HĐ đã CK</label>
+<button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form>
+<p class="muted">Tích các hóa đơn khách đã chuyển khoản rồi bấm "Ghi nhận" → tạo khoản nộp PAYMENT gắn đúng hóa đơn đó. Tiền nộp nhập chung ở màn hình Nhập tiền (không gắn HĐ) được trả cho số dư đầu kỳ rồi hóa đơn cũ nhất trước.</p></div>
+{% if branch %}
+<p>Còn nợ: <b>{{total|m}}</b> ({{ rows|selectattr('left','gt',0.005)|list|length }} hóa đơn)
+{% if info.opening_left|abs > 0.005 %} · Số dư đầu kỳ còn: <b>{{info.opening_left|m}}</b>{% endif %}
+{% if info.unallocated > 0.005 %} · <span class="bad">Tiền nộp chung chưa phân bổ hết: {{info.unallocated|m}}</span>{% endif %}</p>
+<form method="post" action="/cuoc-ton/ck" id="ckf"><input type="hidden" name="branch" value="{{branch}}"><input type="hidden" name="back" value="{{request.full_path}}">
+<table><tr><th><input type="checkbox" onclick="document.querySelectorAll('.ck').forEach(c=>{c.checked=this.checked});sm()"></th><th>Ngày gạch nợ</th><th class="n">Số ngày</th><th>NV gạch nợ</th><th>Hợp đồng</th><th>Mã KH</th><th>Tên KH</th><th>DV</th><th>Số HĐ</th><th class="n">Số tiền</th><th class="n">Đã CK</th><th class="n">Còn nợ</th><th>Ghi nhận</th></tr>
+{% for r in rows %}<tr><td>{% if r.left>0.005 and not r.m_dep %}<input type="checkbox" class="ck" name="inv" value="{{r.invoice_no}}" data-v="{{r.left}}" onchange="sm()">{% endif %}</td>
+<td>{{r.pay_date}}</td><td class="n">{{r.days}}</td><td>{{r.staff_code}}</td><td>{{r.contract}}</td><td>{{r.subscriber}}</td><td>{{r.customer}}</td><td>{{r.service}}</td><td>{{r.invoice_no}}</td>
+<td class="n">{{r.amount|m}}</td><td class="n">{{r.paid|m}}</td><td class="n"><b>{{r.left|m}}</b></td>
+<td class="muted">{{r.how}}{% if r.m_dep %} <button form="u{{loop.index}}" class="del" title="Bỏ ghi nhận">x</button>{% endif %}</td></tr>{% endfor %}</table>
+<div class="card" style="position:sticky;bottom:0"><div class="inline" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+<b>Đã chọn: <span id="sel">0</span> HĐ – <span id="selv">0.00</span></b>
+<label>Ngày khách CK<input type="date" name="dep_date" value="{{today}}" required></label>
+<label>Ngân hàng<select name="bank">{% for x in BANKS %}<option>{{x}}</option>{% endfor %}</select></label>
+<label>Ghi chú<input name="note" style="width:220px"></label><button>Ghi nhận khách đã chuyển khoản</button></div></div></form>
+{% for r in rows %}{% if r.m_dep %}<form id="u{{loop.index}}" method="post" action="/cuoc-ton/bo-ck" onsubmit="return confirm('Bỏ ghi nhận CK hóa đơn {{r.invoice_no}}?')"><input type="hidden" name="inv" value="{{r.invoice_no}}"><input type="hidden" name="back" value="{{request.full_path}}"></form>{% endif %}{% endfor %}
+<script>function sm(){var n=0,v=0;document.querySelectorAll('.ck:checked').forEach(c=>{n++;v+=parseFloat(c.dataset.v)});document.getElementById('sel').textContent=n;document.getElementById('selv').textContent=v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}</script>
+{% endif %}
 {% endblock %}
