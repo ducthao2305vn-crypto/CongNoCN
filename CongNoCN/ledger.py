@@ -216,3 +216,76 @@ def mapping_check(con, day):
             continue
         rows.append({"branch": br, "name": names.get(br, br), "mapped": a, "th_cn": b, "diff": a - b})
     return rows
+
+
+def staff_breakdown(con, service, d1, d2, branch_rows):
+    """Công nợ theo nhân viên trong từng chi nhánh.
+
+    Tiền nộp được ghi theo chi nhánh, nên phần nộp của từng NV là PHÂN BỔ: tiền nộp của chi nhánh
+    trả cho khoản doanh thu cũ nhất trước (FIFO theo ngày, cùng ngày thì NV nợ nhiều trước).
+    BCCS: doanh thu NV lấy từ CT_NV theo mapping NV; nếu chi nhánh lấy số từ TH_CN thì phần chênh
+    giữa TH_CN và tổng NV hiện thành dòng "Chênh lệch TH_CN / không có NV".
+    """
+    lag = 1 if service == "BCCS" else 0
+    if service == "BCCS":
+        q = (f"SELECT rev_date dt, {branch_expr('BCCS','r')} br, staff_code sc, MAX(staff_name) sn, SUM(amount) amt "
+             "FROM bccs_rev r WHERE rev_date<=? GROUP BY dt, br, sc")
+    else:
+        q = (f"SELECT pay_date dt, {branch_expr('PAYMENT','r')} br, staff_code sc, MAX(staff_name) sn, SUM(amount) amt "
+             "FROM payment_rev r WHERE pay_date<=? GROUP BY dt, br, sc")
+    items = defaultdict(list)
+    names = {}
+    for r in con.execute(q, (d2,)):
+        items[r["br"]].append([r["dt"], r["sc"], r["amt"]])
+        names[r["sc"]] = r["sn"] or ""
+    # dòng chênh lệch: doanh thu chi nhánh (TH_CN / số dư đầu kỳ) không có trong chi tiết NV
+    full, _ = load(con, service, d2)
+    OTHER = "(Chênh lệch TH_CN / số dư đầu / không có NV)"
+    for br, its in full.items():
+        by_day = defaultdict(float)
+        for dt, _, a in its:
+            by_day[dt] += a
+        for x in items.get(br, []):
+            by_day[x[0]] -= x[2]
+        for dt, a in by_day.items():
+            if abs(a) > 0.005:
+                items[br].append([dt, OTHER, a])
+    dep = defaultdict(lambda: [0.0, 0.0])        # branch -> [nộp trước d1, nộp đến hết d2]
+    for r in con.execute("SELECT branch_code, dep_date, amount FROM deposits WHERE service=? AND dep_date<=?",
+                         (service, d2)):
+        dep[r["branch_code"]][1] += r["amount"]
+        if r["dep_date"] < d1:
+            dep[r["branch_code"]][0] += r["amount"]
+    out = {}
+    for row in branch_rows:
+        br = row["branch"]
+        its = sorted(items.get(br, []), key=lambda x: (x[0], -x[2]))
+        paid_before, paid_all = dep[br]
+        st = {}
+        for dt, sc, amt in its:
+            pb = min(max(paid_before, 0.0), amt) if amt > 0 else 0.0
+            paid_before -= pb
+            pa = min(max(paid_all, 0.0), amt) if amt > 0 else 0.0
+            paid_all -= pa
+            s = st.setdefault(sc, {"code": sc, "name": names.get(sc, ""), "opening": 0.0, "rev": 0.0, "dep": 0.0,
+                                   "closing": 0.0, "overdue": 0.0, "oldest": None})
+            due = (d(dt) + timedelta(days=lag)).isoformat()
+            if dt < d1:
+                s["opening"] += amt - pb
+            else:
+                s["rev"] += amt
+            s["dep"] += pa - pb
+            left = amt - pa
+            s["closing"] += left
+            if due <= d2:
+                s["overdue"] += left
+            if left > 0.005 and (s["oldest"] is None or dt < s["oldest"]):
+                s["oldest"] = dt
+        lst = [s for s in st.values() if any(abs(s[k]) > 0.005 for k in ("opening", "rev", "dep", "closing"))]
+        lst.sort(key=lambda s: (s["code"] == OTHER, -s["closing"]))
+        for s in lst:
+            if service != "BCCS":
+                s["overdue"] = None
+            s["oldest_days"] = (d(d2) - d(s["oldest"])).days if s["oldest"] else None
+        out[br] = lst
+    return out

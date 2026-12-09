@@ -67,7 +67,9 @@ def home():
                                "GROUP BY source").fetchall()
         batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
         tree, grand = ledger.erp_tree(con, db.SERVICES, d1, d2)
-    return render_template("home.html", day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
+        staff_bccs = ledger.staff_breakdown(con, "BCCS", d1, d2, bccs[0])
+        staff_pay = ledger.staff_breakdown(con, "PAYMENT", d1, d2, pay[0])
+    return render_template("home.html", staff_bccs=staff_bccs, staff_pay=staff_pay, day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
                            tree=tree, grand=grand)
 
 
@@ -446,6 +448,7 @@ def report():
     kind, d1, d2 = period_from_args(request.args)
     with db.connect() as con:
         rows, tot = ledger.summary(con, service, d1, d2)
+        staff = ledger.staff_breakdown(con, service, d1, d2, rows)
     if request.args.get("xlsx"):
         head = ["Mã CN", "Chi nhánh", "Mã ERP", "Dư nợ đầu kỳ", "Doanh thu", "Đã nộp", "Dư nợ cuối kỳ"]
         if service == "BCCS":
@@ -458,7 +461,7 @@ def report():
                 line.append(r["overdue"])
             data.append(line + list(r["aging"]) + [r["oldest"], r["oldest_days"]])
         return xlsx(f"CongNo_{service}_{d1}_{d2}.xlsx", f"CÔNG NỢ {service} TỪ {d1} ĐẾN {d2}", head, data)
-    return render_template("report.html", service=service, kind=kind, d1=d1, d2=d2, rows=rows, tot=tot,
+    return render_template("report.html", service=service, kind=kind, d1=d1, d2=d2, rows=rows, tot=tot, staff=staff,
                            args=request.args)
 
 

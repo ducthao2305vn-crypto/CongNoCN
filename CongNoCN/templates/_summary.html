@@ -1,4 +1,4 @@
-{% macro table(rows, tot, service, daily=False, d2='', aging=True) %}
+{% macro table(rows, tot, service, daily=False, d2='', aging=True, staff=None) %}
 <table class="sum {{'' if aging else 'noag'}}"><tr><th>Mã ERP</th><th>Chi nhánh</th>
 <th class="n">{{ 'Nợ đầu ngày' if daily else 'Dư nợ đầu kỳ' }}{% if daily and service=='BCCS' %}<br><span class="muted">(phải nộp trước 10h)</span>{% endif %}</th>
 <th class="n">Doanh thu</th><th class="n">Đã nộp</th><th class="n">Dư nợ cuối</th>
@@ -11,7 +11,12 @@
 {% for v in r.aging %}<td class="n ag">{{v|m}}</td>{% endfor %}
 <td>{{r.oldest or ''}}{% if r.oldest_days %} <span class="muted">({{r.oldest_days}} ngày)</span>{% endif %}</td>
 <td><a href="/so-chi-tiet?service={{service}}&branch={{r.branch}}&d2={{d2}}">sổ</a>{% if service=='PAYMENT' %} · <a href="/cuoc-ton?branch={{r.branch}}&asof={{d2}}">KH</a>{% endif %}</td>
-</tr>{% endfor %}
+</tr>
+{% if staff %}{% for s in staff.get(r.branch, []) %}<tr class="nv"><td></td><td style="padding-left:26px">↳ {{s.code}}{% if s.name %} - {{s.name}}{% endif %}</td>
+<td class="n">{{s.opening|m}}</td><td class="n">{{s.rev|m}}</td><td class="n">{{s.dep|m}}</td><td class="n"><b>{{s.closing|m}}</b></td>
+{% if service=='BCCS' %}<td class="n {{'bad' if s.overdue>0.005}}">{{s.overdue|m}}</td>{% endif %}
+{% for a in AGING %}<td class="ag"></td>{% endfor %}<td>{{s.oldest or ''}}{% if s.oldest_days %} <span class="muted">({{s.oldest_days}} ngày)</span>{% endif %}</td><td></td></tr>{% endfor %}{% endif %}
+{% endfor %}
 <tr class="tot"><td colspan="2">TỔNG CỘNG</td><td class="n">{{tot.opening|m}}</td><td class="n">{{tot.rev|m}}</td><td class="n">{{tot.dep|m}}</td><td class="n">{{tot.closing|m}}</td>
 {% if service=='BCCS' %}<td class="n">{{tot.overdue|m}}</td>{% endif %}{% for v in tot.aging %}<td class="n ag">{{v|m}}</td>{% endfor %}<td></td><td></td></tr>
 </table>
