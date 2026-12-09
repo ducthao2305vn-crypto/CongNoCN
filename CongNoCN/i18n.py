@@ -277,6 +277,12 @@ EN = {
     "Chống trùng: bỏ": "De-duplication: skipped", "hóa đơn lặp trong file, thay": "duplicate invoices in file, replaced",
     "hóa đơn đã có từ lần nạp trước (không cộng đôi).": "invoices from previous imports (no double counting).",
     "nhân viên": "staff",
+    "Đơn vị – mã ERP (gõ mã hoặc tên)": "Unit – ERP code (type code or name)", "Đơn vị (ERP)": "Unit (ERP)",
+    "Đơn vị nộp – mã ERP (tùy chọn)": "Depositing unit – ERP code (optional)", "Đối tác trả VTL": "Partner paid VTL",
+    "Mã ERP (hoặc mã CN)": "ERP code (or branch code)", "(chi nhánh ": "(branch ", "Không có đơn vị": "Unknown unit",
+    "Đơn vị": "Unit", ": tiền đối tác/khách hàng lớn trả thẳng cho công ty, không phải doanh thu chi nhánh nộp — không đưa vào đối chiếu.":
+        ": payments from partners/large customers straight to the company, not branch revenue — excluded from reconciliation.",
+    "ghi chú": "note",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

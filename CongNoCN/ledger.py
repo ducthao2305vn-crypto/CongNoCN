@@ -7,6 +7,7 @@ Công nợ chi nhánh = Doanh thu ghi nhận (Nợ) - Tiền nộp (Có).
   Không có hạn N+1, theo dõi tuổi nợ kể từ ngày gạch nợ.
 Tiền nộp được phân bổ FIFO (trả cho khoản phát sinh cũ nhất trước) để tính tuổi nợ.
 """
+import re
 from collections import defaultdict
 from datetime import date, timedelta
 
@@ -493,3 +494,46 @@ def daily_series(con, service, d1, d2):
         out.append({"day": k, "rev": round(rev.get(k, 0.0), 2), "dep": round(pay.get(k, 0.0), 2), "bal": round(bal, 2)})
         x += timedelta(days=1)
     return out
+
+
+
+def erp_options(con):
+    """Danh sách lựa chọn theo mã ERP (kèm tên) cho các màn hình nhập tay.
+
+    Mỗi mã ERP gắn với 1 chi nhánh "chính" để ghi sổ: chi nhánh trùng mã ERP, rồi BRANCHnn của VTL_Branch_00nn,
+    rồi chi nhánh có doanh thu nhiều nhất. Chi nhánh chưa gán ERP hiện bằng mã chi nhánh.
+    Trả về [{code, name, branch, branches, dep_bccs, dep_payment}].
+    """
+    rows = con.execute(
+        "SELECT b.code, b.name, b.erp_code, e.name ename, b.dep_bccs, b.dep_payment, b.active, "
+        "(SELECT COALESCE(SUM(amount),0) FROM bccs_check c WHERE c.branch_code=b.code) rv "
+        "FROM branches b LEFT JOIN erp_objects e ON e.code=b.erp_code WHERE b.code NOT LIKE '\\_\\_%' ESCAPE '\\'").fetchall()
+    groups = {}
+    for r in rows:
+        key = r["erp_code"] or r["code"]
+        groups.setdefault(key, []).append(r)
+    out = []
+    for key, lst in sorted(groups.items()):
+        def rank(r):
+            m = re.fullmatch(r"VTL_BRANCH_0*(\d+)", key.upper())
+            return (r["code"].upper() != key.upper(),
+                    not (m and r["code"].upper() == f"BRANCH{int(m.group(1)):02d}"), -r["rv"], r["code"])
+        lst = sorted(lst, key=rank)
+        p = lst[0]
+        out.append({"code": key, "name": (p["ename"] or p["name"]) if p["erp_code"] else p["name"],
+                    "branch": p["code"], "branches": [x["code"] for x in lst], "is_erp": bool(p["erp_code"]),
+                    "dep_bccs": int(any(x["dep_bccs"] and x["active"] for x in lst)),
+                    "dep_payment": int(any(x["dep_payment"] and x["active"] for x in lst))})
+    return out
+
+
+def resolve_unit(con, code):
+    """Mã nhập tay (mã ERP hoặc mã chi nhánh) -> mã chi nhánh ghi sổ."""
+    code = (code or "").strip().split(" ")[0].upper()
+    if not code:
+        return None
+    for o in erp_options(con):
+        if o["code"].upper() == code:
+            return o["branch"]
+    r = con.execute("SELECT code FROM branches WHERE upper(code)=?", (code,)).fetchone()
+    return r[0] if r else None

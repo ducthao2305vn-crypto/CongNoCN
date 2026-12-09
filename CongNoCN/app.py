@@ -136,9 +136,10 @@ def _save_deposit(con, f):
     if abs(amount) < 0.005:
         return None, "Số tiền phải khác 0"
     code = str(f.get("branch_code", "")).strip().split(" ")[0]
-    b = con.execute("SELECT * FROM branches WHERE upper(code)=upper(?)", (code,)).fetchone()
+    bc = ledger.resolve_unit(con, code)                     # nhận mã ERP (ưu tiên) hoặc mã chi nhánh
+    b = con.execute("SELECT * FROM branches WHERE code=?", (bc,)).fetchone() if bc else None
     if not b:
-        return None, f"Không có chi nhánh '{code}'"
+        return None, f"Không có đơn vị '{code}'"
     svc = str(f.get("service", "")).upper()
     if svc not in db.SERVICES:
         return None, f"Dịch vụ '{svc}' phải là BCCS hoặc PAYMENT"
@@ -149,8 +150,9 @@ def _save_deposit(con, f):
         dt = importers._to_date(f.get("dep_date", ""))
     except ValueError as e:
         return None, str(e)
-    if not f.get("id") and not b["dep_bccs" if svc == "BCCS" else "dep_payment"]:
-        return None, f"Chi nhánh {b['code']} đang TẮT nhập tiền {svc}"
+    opt = next((o for o in ledger.erp_options(con) if b["code"] in o["branches"]), None)
+    if not f.get("id") and opt and not opt["dep_bccs" if svc == "BCCS" else "dep_payment"]:
+        return None, f"Đơn vị {opt['code']} đang TẮT nhập tiền {svc}"
     vals = (dt, b["code"], amount, bank, svc, str(f.get("note") or "").strip())
     if f.get("id"):
         con.execute("UPDATE deposits SET dep_date=?,branch_code=?,amount=?,bank=?,service=?,note=? WHERE id=?",
@@ -161,7 +163,8 @@ def _save_deposit(con, f):
 
 
 def _dep_row(con, i):
-    r = con.execute("SELECT d.*, b.name bname FROM deposits d LEFT JOIN branches b ON b.code=d.branch_code "
+    r = con.execute("SELECT d.*, b.name bname, b.erp_code erp, e.name ename FROM deposits d "
+                    "LEFT JOIN branches b ON b.code=d.branch_code LEFT JOIN erp_objects e ON e.code=b.erp_code "
                     "WHERE d.id=?", (i,)).fetchone()
     return dict(r) if r else None
 
@@ -200,10 +203,14 @@ def deposits():
         else:
             d1 = a.get("d1") or date.today().replace(day=1).isoformat()
             d2 = a.get("d2") or today()
-        sql = ("SELECT d.*, b.name bname FROM deposits d LEFT JOIN branches b ON b.code=d.branch_code "
+        sql = ("SELECT d.*, b.name bname, b.erp_code erp, e.name ename FROM deposits d "
+               "LEFT JOIN branches b ON b.code=d.branch_code LEFT JOIN erp_objects e ON e.code=b.erp_code "
                "WHERE dep_date BETWEEN ? AND ?")
         args = [d1, d2]
-        for k, col in (("f_branch", "d.branch_code"), ("f_service", "d.service"), ("f_bank", "d.bank")):
+        if a.get("f_branch"):
+            sql += " AND COALESCE(b.erp_code, d.branch_code)=?"
+            args.append(a["f_branch"])
+        for k, col in (("f_service", "d.service"), ("f_bank", "d.bank")):
             if a.get(k):
                 sql += f" AND {col}=?"
                 args.append(a[k])
@@ -211,8 +218,7 @@ def deposits():
             sql += " AND (d.note LIKE ? OR d.branch_code LIKE ? OR b.name LIKE ? OR CAST(d.amount AS TEXT) LIKE ?)"
             args += [f"%{a['q']}%"] * 4
         rows = [dict(r) for r in con.execute(sql + " ORDER BY dep_date DESC, id DESC", args)]
-        allb = [dict(r) for r in con.execute("SELECT code,name,dep_bccs,dep_payment FROM branches "
-                                             "WHERE code<>? ORDER BY code", (db.UNMAPPED,))]
+        allb = ledger.erp_options(con)
         edit = _dep_row(con, int(a["edit"])) if a.get("edit") else None
         return render_template("deposits.html", rows=rows, d1=d1, d2=d2, allb=allb, edit=edit, args=a,
                                today=today(), bank=a.get("bank", ""), service=a.get("service", ""))
@@ -835,9 +841,11 @@ def statements():
                 for k, v in request.form.items():
                     if k.startswith("c__"):
                         tid = int(k[3:])
-                        br = request.form.get(f"b__{tid}") or None
-                        con.execute("UPDATE bank_tx SET cls=?, cls_manual=1, branch_code=? WHERE id=? AND "
-                                    "(cls IS NOT ? OR branch_code IS NOT ?)", (v, br, tid, v, br))
+                        unit = request.form.get(f"b__{tid}") or None          # mã ERP
+                        note = (request.form.get(f"n__{tid}") or "").strip() or None
+                        br = ledger.resolve_unit(con, unit) if unit else None
+                        con.execute("UPDATE bank_tx SET cls=?, cls_manual=CASE WHEN cls IS NOT ? THEN 1 ELSE cls_manual END, "
+                                    "erp_code=?, branch_code=?, note=? WHERE id=?", (v, v, unit, br, note, tid))
                 flash("Đã lưu phân loại", "ok")
                 return redirect(request.full_path)
         accs = con.execute("SELECT a.*, COUNT(t.id) n, MIN(t.tx_date) dmin, MAX(t.tx_date) dmax, "
@@ -862,7 +870,7 @@ def statements():
             sql += " AND t.credit>0"
         txs = con.execute(sql + " ORDER BY t.tx_date DESC, t.id", args).fetchall()
         return render_template("statements.html", accs=accs, txs=txs, results=results, d1=d1, d2=d2, acc=acc, cls=cls,
-                               CLS=bank.CLASSES, branches=active_branches(con))
+                               CLS=bank.CLASSES, units=ledger.erp_options(con))
 
 
 @app.route("/doi-chieu")

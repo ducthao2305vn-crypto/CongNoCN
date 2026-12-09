@@ -18,7 +18,7 @@ import io
 import re
 from datetime import datetime
 
-CLASSES = {"DT": "Doanh thu", "NB": "Nội bộ / không tính", "CHO": "Chờ xác nhận"}
+CLASSES = {"DT": "Doanh thu", "VTL": "Đối tác trả VTL", "NB": "Nội bộ / không tính", "CHO": "Chờ xác nhận"}
 # diễn giải có các từ này coi là nội bộ / không phải doanh thu
 INTERNAL_KW = ["fund transfer", "interest", "juro", "charges", "comiss", "fee", "reversal", "estorno",
                "account transfer"]
@@ -50,6 +50,8 @@ CREATE INDEX IF NOT EXISTS ix_btx ON bank_tx(tx_date, account_no);
 
 def init(con):
     con.executescript(SCHEMA)
+    if "erp_code" not in [r[1] for r in con.execute("PRAGMA table_info(bank_tx)")]:
+        con.execute("ALTER TABLE bank_tx ADD COLUMN erp_code TEXT")
 
 
 # ------------------------------------------------------------------ đọc file
@@ -284,5 +286,7 @@ def reconcile(con, d1, d2, tol_days=3):
     day_rows = [{"date": k[0], "bank": k[1], "manual": v[0], "stmt": v[1], "diff": v[0] - v[1]}
                 for k, v in sorted(days.items())]
     pending = [t for t in txs if t["cls"] == "CHO"]
+    for x in by_bank:
+        x["vtl"] = sum(t["credit"] for t in txs if t["bank"] == x["bank"] and t["cls"] == "VTL")
     return {"by_bank": by_bank, "days": day_rows, "unmatched_dep": [d for d in deps if not d["match"]],
             "unmatched_tx": unmatched_tx, "pending": pending, "matched": [d for d in deps if d["match"]]}
