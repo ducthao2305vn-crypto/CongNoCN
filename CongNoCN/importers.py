@@ -16,10 +16,13 @@ def read_workbook(path):
         return {s.name: [s.row_values(r) for r in range(s.nrows)] for s in wb.sheets()}
     import openpyxl
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    out = {}
-    for ws in wb.worksheets:
-        out[ws.title] = [["" if v is None else v for v in row] for row in ws.iter_rows(values_only=True)]
-    return out
+    try:
+        out = {}
+        for ws in wb.worksheets:
+            out[ws.title] = [["" if v is None else v for v in row] for row in ws.iter_rows(values_only=True)]
+        return out
+    finally:
+        wb.close()      # read_only giữ file mở; trên Windows không đóng thì không xóa được file tạm → lỗi 500
 
 
 def cell(row, i):
@@ -337,9 +340,11 @@ def auto_map_erp(con):
 
 # ---------------------------------------------------------------- Số dư đầu kỳ
 def _to_date(v):
-    if isinstance(v, datetime):
+    if hasattr(v, "strftime"):
         return v.strftime("%Y-%m-%d")
-    if isinstance(v, float):                 # số ngày kiểu Excel (file .xls)
+    if isinstance(v, str) and v.strip().isdigit() and 20000 < int(v.strip()) < 80000:
+        v = float(v.strip())
+    if isinstance(v, (int, float)):                 # số ngày kiểu Excel (file .xls)
         import xlrd
         return xlrd.xldate.xldate_as_datetime(v, 0).strftime("%Y-%m-%d")
     s = str(v).strip()

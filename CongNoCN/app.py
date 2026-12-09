@@ -9,7 +9,7 @@ import webbrowser
 import io
 import os
 import tempfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from flask import Flask, flash, redirect, render_template, request, send_file, url_for
 
@@ -21,6 +21,33 @@ BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 app = Flask(__name__, template_folder=os.path.join(BASE, "templates"))
 app.json.ensure_ascii = False      # để dịch được thông báo JSON
 app.secret_key = os.environ.get("CONGNO_SECRET", "congno-local")
+
+
+def _rm(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass                      # Windows: file còn bị giữ → bỏ qua, file tạm tự dọn sau
+
+
+@app.errorhandler(Exception)
+def on_error(e):
+    """Không hiện trang 'Internal Server Error': báo lỗi dễ hiểu và quay lại trang trước."""
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        return e
+    import traceback
+    traceback.print_exc()
+    try:
+        log = os.path.join(os.path.dirname(db.DB_PATH), "congnocn_error.log")
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(f"\n--- {datetime.now()} {request.method} {request.path}\n{traceback.format_exc()}")
+    except OSError:
+        pass
+    if request.path.startswith("/api/"):
+        return {"results": [{"ok": False, "error": f"Lỗi: {e}", "row": None}]}, 200
+    flash(f"Lỗi: {e} (chi tiết ghi trong congnocn_error.log)", "err")
+    return redirect(request.referrer or url_for("home"))
 
 
 def lang():
@@ -254,17 +281,17 @@ def deposit_import():
         flash(f"Lỗi đọc file: {e}", "err")
         return redirect(url_for("deposits"))
     finally:
-        os.unlink(path)
-    keys = {"date": ("ngày", "date"), "branch": ("chi nhánh", "branch", "mã cn", "đơn vị"),
+        _rm(path)
+    keys = {"date": ("ngày", "date"), "branch": ("chi nhánh", "branch", "mã cn", "đơn vị", "unit", "erp"),
             "amount": ("số tiền", "amount", "tiền"), "bank": ("ngân hàng", "bank"),
-            "service": ("dịch vụ", "service"), "note": ("ghi chú", "note", "diễn giải")}
+            "service": ("dịch vụ", "service"), "note": ("ghi chú", "note", "diễn giải", "description")}
     cols, start = {}, 0
     for i, r in enumerate(rows[:15]):
         low = [str(c).strip().lower() for c in r]
         found = {}
         for k, names in keys.items():
             for j, c in enumerate(low):
-                if c and any(c.startswith(n) for n in names) and j not in found.values():
+                if c and any(n in c for n in names) and j not in found.values():
                     found[k] = j
                     break
         if {"date", "branch", "amount"} <= set(found):
@@ -279,7 +306,7 @@ def deposit_import():
         for n, r in enumerate(rows[start:], start=start + 1):
             if not str(g(r, "amount")).strip() and not str(g(r, "branch")).strip():
                 continue
-            if "xóa dòng này" in str(g(r, "note")):
+            if any(x in str(g(r, "note")).lower() for x in ("xóa dòng này", "delete this row")):
                 continue
             dt = g(r, "date")
             if isinstance(dt, float):                    # ngày dạng số của Excel
@@ -295,7 +322,7 @@ def deposit_import():
                 errs.append(f"Dòng {n}: {err}")
             else:
                 ok += 1
-    flash(f"Import tiền nộp: lưu {ok} dòng, lỗi {len(errs)} dòng", "ok" if not errs else "err")
+    flash(f"Import tiền nộp: lưu {ok} dòng, lỗi {len(errs)}", "ok" if not errs else "err")
     for e in errs[:30]:
         flash(e, "err")
     return redirect(url_for("deposits"))
@@ -344,7 +371,7 @@ def upload():
                 results.append({"file": fs.filename, "ok": False, "date": "", "total": None,
                                 "checks": [f"LỖI: {ex}"], "src": "", "new": 0})
             finally:
-                os.unlink(path)
+                _rm(path)
         n_ok = sum(r["ok"] for r in results)
         flash(f"Nạp {kind}: {n_ok}/{len(results)} file thành công", "ok" if n_ok == len(results) else "err")
         n_new = sum(r["new"] for r in results)
@@ -511,7 +538,7 @@ def erp():
                 try:
                     items = importers.parse_erp(path)
                 finally:
-                    os.unlink(path)
+                    _rm(path)
                 for c, n in items:
                     con.execute("INSERT INTO erp_objects(code,name) VALUES(?,?) ON CONFLICT(code) "
                                 "DO UPDATE SET name=excluded.name", (c, n))
@@ -607,7 +634,7 @@ def import_openings():
         flash(f"Lỗi đọc file: {e}", "err")
         return redirect(url_for("branches"))
     finally:
-        os.unlink(path)
+        _rm(path)
     flash(f"Đã nạp {ok} dòng số dư đầu kỳ.", "ok")
     for e in errs[:30]:
         flash(e, "err")
