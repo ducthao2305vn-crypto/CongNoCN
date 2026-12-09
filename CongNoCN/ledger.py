@@ -146,7 +146,7 @@ def fifo_aging(it, paid, asof):
             continue
         if oldest is None:
             oldest = dt
-        late = (d(asof) - d(due)).days
+        late = (d(asof) - d(due)).days + 1   # cuối ngày hạn nộp mà chưa nộp = quá hạn 1 ngày
         for i, (_, lo, hi) in enumerate(AGING_BUCKETS):
             if (lo is None and late < 1) or (lo is not None and late >= lo and (hi is None or late <= hi)):
                 buckets[i] += left

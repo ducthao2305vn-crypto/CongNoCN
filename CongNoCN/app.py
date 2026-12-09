@@ -48,16 +48,26 @@ def active_branches(con):
 # ------------------------------------------------------------------ Tổng quan
 @app.route("/")
 def home():
+    mode = request.args.get("mode", "ngay")
     day = request.args.get("day") or (date.today() - timedelta(days=1)).isoformat()
+    if mode == "ky":
+        d1 = request.args.get("d1") or date.today().replace(day=1).isoformat()
+        d2 = request.args.get("d2") or day
+        if d1 > d2:
+            d1, d2 = d2, d1
+    else:
+        d1 = d2 = day
     with db.connect() as con:
-        bccs = ledger.daily(con, "BCCS", day)
-        pay = ledger.daily(con, "PAYMENT", day)
+        bccs = ledger.summary(con, "BCCS", d1, d2)
+        pay = ledger.summary(con, "PAYMENT", d1, d2)
+        for rows, _ in (bccs, pay):        # mã ERP làm mã chính: sắp xếp theo ERP
+            rows.sort(key=lambda r: (not r.get("erp"), r.get("erp") or "", r["branch"]))
         new_staff = con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE confirmed=0 GROUP BY source").fetchall()
         unmapped = con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE (branch_code IS NULL OR branch_code='') AND source='PAYMENT' "
                                "GROUP BY source").fetchall()
         batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
-        tree, grand = ledger.erp_tree(con, db.SERVICES, day, day)
-    return render_template("home.html", day=day, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
+        tree, grand = ledger.erp_tree(con, db.SERVICES, d1, d2)
+    return render_template("home.html", day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
                            tree=tree, grand=grand)
 
 
