@@ -68,19 +68,39 @@ def split_code(text):
 
 
 # ---------------------------------------------------------------- BCCS
+def _staff_sheet(wb):
+    """Sheet chi tiết theo nhân viên: tên CT_NV, hoặc file chỉ có 1 sheet (xuất riêng báo cáo NV)."""
+    if "CT_NV" in wb:
+        return wb["CT_NV"]
+    others = [n for n in wb if n not in ("TH_CN", "TH_CTY")]
+    if len(others) == 1:
+        return wb[others[0]]
+    raise ValueError("File BCCS không có sheet CT_NV")
+
+
 def parse_bccs(path):
     wb = read_workbook(path)
-    if "CT_NV" not in wb:
-        raise ValueError("File BCCS không có sheet CT_NV")
-    ct = wb["CT_NV"]
+    ct = _staff_sheet(wb)
     d_from, d_to = find_date_range(ct)
     staff = {}
+    cur = None
+    recomputed = 0.0
     for row in ct[9:]:
         v = cell(row, 0)
         if is_group_header(v):
             code, name = split_code(v)
-            s = staff.setdefault(code, {"name": name, "amount": 0.0})
-            s["amount"] += num(cell(row, 10))   # cột K: Tổng tiền bao gồm thuế
+            cur = staff.setdefault(code, {"name": name, "amount": 0.0})
+        elif cur is not None and isinstance(v, (int, float)) and v != "":
+            # dòng chi tiết hàng hóa: cột K (Tổng tiền) ; nếu hệ thống xuất K = 0 mà có Sub Total
+            # thì tính lại = Sub Total (F) - Chiết khấu (G), cộng thuế IVA (I %) nếu có
+            k = num(cell(row, 10))
+            if abs(k) < 1e-9:
+                sub, disc, vat = num(cell(row, 5)), num(cell(row, 6)), num(cell(row, 8))
+                k2 = (sub - disc) * (1 + (vat / 100 if vat > 1 else vat))
+                if abs(k2) > 1e-9:
+                    recomputed += k2
+                    k = k2
+            cur["amount"] += k
     ct_total = total_row(ct)
 
     branches = []
@@ -103,24 +123,40 @@ def parse_bccs(path):
         else:
             ok = abs(a - b) < 0.01
             checks.append(f"{label}: {a:,.2f} vs {b:,.2f} {'KHỚP' if ok else 'LỆCH ' + format(a - b, ',.2f')}")
-    chk("Tổng NV (CT_NV) vs dòng Total CT_NV", staff_sum, ct_total)
-    chk("CT_NV vs TH_CN", ct_total, cn_total)
-    chk("TH_CN vs TH_CTY", cn_total, cty_total)
-    chk("Tổng CN (TH_CN) vs Total TH_CN", sum(b[2] for b in branches) if branches else None, cn_total)
+    if recomputed:
+        checks.append(f"CẢNH BÁO: file xuất cột 'Tổng tiền' (K) = 0 nhưng có Sub Total. Đã tính lại "
+                      f"{recomputed:,.2f} = Sub Total - Chiết khấu. Nên xuất lại file từ hệ thống để đối chiếu.")
+    else:
+        chk("Tổng NV vs dòng Total", staff_sum, ct_total)
+    if branches:
+        chk("CT_NV vs TH_CN", ct_total, cn_total)
+        chk("TH_CN vs TH_CTY", cn_total, cty_total)
+        chk("Tổng CN (TH_CN) vs Total TH_CN", sum(b[2] for b in branches), cn_total)
+    else:
+        checks.append("File không có sheet TH_CN: doanh thu chi nhánh được tính theo mapping nhân viên "
+                      "(menu NV BCCS) - kiểm tra NV chưa map.")
     return {"from": d_from, "to": d_to, "staff": staff, "branches": branches,
-            "total": staff_sum, "checks": checks,
+            "total": staff_sum, "checks": checks, "recomputed": recomputed,
             "ok": all("KHỚP" in c for c in checks)}
 
 
-def import_bccs(con, path, filename, rev_date):
+def import_bccs(con, path, filename, rev_date=None):
     """Nạp doanh thu BCCS cho ngày rev_date (ghi đè dữ liệu cũ cùng ngày).
 
-    Công nợ tính theo chi nhánh của sheet TH_CN. Sheet CT_NV chỉ lưu để tham khảo theo nhân viên.
+    - Có sheet TH_CN: công nợ lấy thẳng doanh thu theo chi nhánh của TH_CN.
+    - Không có TH_CN: tính doanh thu chi nhánh = tổng NV theo mapping NV -> chi nhánh.
     """
     p = parse_bccs(path)
-    if not p["branches"]:
-        raise ValueError("File BCCS không có sheet TH_CN (cần để lấy doanh thu theo chi nhánh)")
-    p["total"] = sum(b[2] for b in p["branches"])
+    if not rev_date:
+        if not p["from"]:
+            raise ValueError("không đọc được ngày trong file (dòng 'From date ... to date')")
+        if p["from"] != p["to"]:
+            raise ValueError(f"file có khoảng ngày {p['from']} → {p['to']}; hãy chọn 'Ngày doanh thu' và nạp riêng file này")
+        rev_date = p["to"]
+    p["date"] = rev_date
+    src = "TH_CN" if p["branches"] else "CT_NV"
+    if p["branches"]:
+        p["total"] = sum(b[2] for b in p["branches"])
     for code, name, _ in p["branches"]:
         con.execute("INSERT OR IGNORE INTO branches(code,name) VALUES(?,?)", (code, name))
     cur = con.execute("INSERT INTO import_batches(kind,filename,date_from,date_to,rows,total,check_msg) "
@@ -129,6 +165,7 @@ def import_bccs(con, path, filename, rev_date):
     bid = cur.lastrowid
     con.execute("DELETE FROM bccs_rev WHERE rev_date=?", (rev_date,))
     con.execute("DELETE FROM bccs_check WHERE rev_date=?", (rev_date,))
+    con.execute("INSERT OR REPLACE INTO bccs_days(rev_date, src) VALUES(?,?)", (rev_date, src))
     for code, s in p["staff"].items():
         if abs(s["amount"]) < 1e-9:
             continue
@@ -141,8 +178,20 @@ def import_bccs(con, path, filename, rev_date):
                     (rev_date, code, amt))
     import automap
     p["auto"] = automap.auto_map_bccs(con)
+    rebuild_bccs_from_staff(con)
     auto_map_erp(con)
     return p
+
+
+def rebuild_bccs_from_staff(con, dates=None):
+    """Ngày không có TH_CN: doanh thu chi nhánh = tổng doanh thu NV theo mapping hiện tại."""
+    from ledger import branch_expr
+    q = "SELECT rev_date FROM bccs_days WHERE src='CT_NV'"
+    days = [r[0] for r in con.execute(q)] if dates is None else dates
+    for d in days:
+        con.execute("DELETE FROM bccs_check WHERE rev_date=?", (d,))
+        con.execute(f"INSERT INTO bccs_check(rev_date,branch_code,amount) SELECT rev_date, {branch_expr('BCCS','r')}, "
+                    "SUM(amount) FROM bccs_rev r WHERE rev_date=? GROUP BY 2", (d,))
 
 
 # ---------------------------------------------------------------- PAYMENT

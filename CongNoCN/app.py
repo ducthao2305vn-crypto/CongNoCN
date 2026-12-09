@@ -108,43 +108,45 @@ def deposit_delete(i):
 # ------------------------------------------------------------------ Nạp doanh thu
 @app.route("/nap-doanh-thu", methods=["GET", "POST"])
 def upload():
-    result = None
+    results = []
     if request.method == "POST":
-        fs = request.files.get("file")
+        files = [f for f in request.files.getlist("file") if f and f.filename]
         kind = request.form["kind"]
-        if not fs or not fs.filename:
+        if not files:
             flash("Chưa chọn file", "err")
             return redirect(url_for("upload"))
-        suffix = os.path.splitext(fs.filename)[1].lower()
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            fs.save(tmp.name)
-            path = tmp.name
-        try:
-            with db.connect() as con:
-                if kind == "BCCS":
-                    rev_date = request.form.get("rev_date")
-                    if not rev_date:
-                        p = importers.parse_bccs(path)
-                        if p["from"] != p["to"]:
-                            flash(f"File BCCS có khoảng ngày {p['from']} → {p['to']}. Hãy chọn 'Ngày doanh thu' để ghi nhận.", "err")
-                            return redirect(url_for("upload"))
-                        rev_date = p["to"]
-                    p = importers.import_bccs(con, path, fs.filename, rev_date)
-                    result = {"kind": "BCCS", "date": rev_date, **p}
-                else:
-                    p = importers.import_payment(con, path, fs.filename)
-                    result = {"kind": "PAYMENT", "date": f"{p['from']} → {p['to']}", **p}
-        except Exception as e:  # noqa: BLE001
-            flash(f"Lỗi đọc file: {e}", "err")
-            return redirect(url_for("upload"))
-        finally:
-            os.unlink(path)
+        rev_date = request.form.get("rev_date") or None
+        if rev_date and len(files) > 1:
+            flash("Đã chọn 'Ngày doanh thu' nhưng nạp nhiều file: bỏ qua ngày chọn, mỗi file lấy ngày ghi trong file.", "err")
+            rev_date = None
+        for fs in sorted(files, key=lambda f: f.filename):
+            suffix = os.path.splitext(fs.filename)[1].lower()
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                fs.save(tmp.name)
+                path = tmp.name
+            try:
+                with db.connect() as con:      # mỗi file 1 giao dịch: file lỗi không ảnh hưởng file khác
+                    if kind == "BCCS":
+                        p = importers.import_bccs(con, path, fs.filename, rev_date)
+                        results.append({"file": fs.filename, "ok": True, "date": p["date"], "total": p["total"],
+                                        "checks": p["checks"], "src": "TH_CN" if p["branches"] else "CT_NV (mapping NV)"})
+                    else:
+                        p = importers.import_payment(con, path, fs.filename)
+                        results.append({"file": fs.filename, "ok": True, "date": f"{p['from']} → {p['to']}",
+                                        "total": p["total"], "checks": p["checks"], "src": ""})
+            except Exception as ex:  # noqa: BLE001
+                results.append({"file": fs.filename, "ok": False, "date": "", "total": None,
+                                "checks": [f"LỖI: {ex}"], "src": ""})
+            finally:
+                os.unlink(path)
+        n_ok = sum(r["ok"] for r in results)
+        flash(f"Nạp {kind}: {n_ok}/{len(results)} file thành công", "ok" if n_ok == len(results) else "err")
     with db.connect() as con:
         batches = con.execute("SELECT b.*, CASE kind WHEN 'BCCS' THEN (SELECT COUNT(*) FROM bccs_check r WHERE r.rev_date=b.date_from "
                               "AND b.id=(SELECT MAX(id) FROM import_batches x WHERE x.kind='BCCS' AND x.date_from=b.date_from)) "
                               "ELSE (SELECT COUNT(*) FROM payment_rev r WHERE r.batch_id=b.id) END live "
                               "FROM import_batches b ORDER BY id DESC LIMIT 50").fetchall()
-    return render_template("upload.html", result=result, batches=batches)
+    return render_template("upload.html", results=results, kind=request.form.get("kind", ""), batches=batches)
 
 
 @app.post("/nap-doanh-thu/xoa-lan/<int:bid>")
@@ -159,6 +161,8 @@ def delete_batch(bid):
         n = con.execute(f"DELETE FROM {tbl} WHERE batch_id=?", (bid,)).rowcount
         if b["kind"] == "BCCS":
             n = con.execute("DELETE FROM bccs_check WHERE rev_date=?", (b["date_from"],)).rowcount
+            con.execute("DELETE FROM bccs_rev WHERE rev_date=?", (b["date_from"],))
+            con.execute("DELETE FROM bccs_days WHERE rev_date=?", (b["date_from"],))
         con.execute("DELETE FROM import_batches WHERE id=?", (bid,))
     flash(f"Đã xóa lần nạp #{bid} ({b['kind']} {b['date_from']} → {b['date_to']}): {n} dòng", "ok")
     return redirect(url_for("upload"))
@@ -176,6 +180,7 @@ def delete_range():
         if kind in ("BCCS", "ALL"):
             n += con.execute("DELETE FROM bccs_rev WHERE rev_date BETWEEN ? AND ?", (d1, d2)).rowcount
             con.execute("DELETE FROM bccs_check WHERE rev_date BETWEEN ? AND ?", (d1, d2))
+            con.execute("DELETE FROM bccs_days WHERE rev_date BETWEEN ? AND ?", (d1, d2))
         if kind in ("PAYMENT", "ALL"):
             n += con.execute("DELETE FROM payment_rev WHERE pay_date BETWEEN ? AND ?", (d1, d2)).rowcount
         # xóa lịch sử nạp không còn dòng dữ liệu nào
@@ -194,6 +199,7 @@ def mapping(source):
             if request.form.get("action") == "auto":
                 import automap
                 n, mv = automap.auto_map_bccs(con, overwrite=bool(request.form.get("overwrite")))
+                importers.rebuild_bccs_from_staff(con)
                 flash(f"Tự động gán {n} nhân viên, cân đối theo TH_CN chuyển {mv} nhân viên", "ok")
                 return redirect(request.full_path)
             if request.form.get("action") == "prefix":
@@ -207,6 +213,8 @@ def mapping(source):
                     if k.startswith("m__"):
                         con.execute("UPDATE staff_map SET branch_code=? WHERE source=? AND staff_code=?",
                                     (v or None, source, k[3:]))
+            if source == "BCCS":
+                importers.rebuild_bccs_from_staff(con)
             flash("Đã lưu mapping", "ok")
             return redirect(request.full_path)
         only = request.args.get("only", "unmapped")

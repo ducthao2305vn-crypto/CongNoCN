@@ -43,6 +43,17 @@ BANKS = ["BNU", "BNCTL", "MANDIRI", "MOSAN", "BRI"]
 SERVICES = ["BCCS", "PAYMENT"]
 UNMAPPED = "__CHUA_MAP"
 
+DEFAULT_BRANCHES = [
+    ("BC01", "Business center Dili"), ("BC02", "Business center Ainaro"), ("BC03", "Business center Covalima"),
+    ("BC04", "Business center Ermera"), ("BC05", "Business center Manufahi"), ("BC06", "Business center Baucau"),
+    ("BC07", "Business center Lautem"), ("BC08", "Business center Viqueque"), ("BC09", "Business center Bobonaro"),
+    ("BC10", "Business center Oecusse"), ("BC11", "Business center Aileu"), ("BC12", "Business center Liquica"),
+    ("BC13", "Business center Manatuto"), ("BC14", "Business center Head office"), ("BC15", "Sales Controlling Dept"),
+    ("BC16", "Business center Dili 02"), ("BC18", "Business center Dili 05"), ("BC19", "DiLSH10"),
+    ("BRANCH01", "BRANCH01"), ("BRANCH02", "BRANCH02"), ("BRANCH03", "BRANCH03"), ("BRANCH04", "BRANCH04"),
+    ("DILSH07", "FBB Tech Team"), ("VTL", "Telemor"),
+]
+
 SCHEMA = """
 -- Danh mục đối tượng trên phần mềm tài chính (ERP)
 CREATE TABLE IF NOT EXISTS erp_objects(
@@ -95,6 +106,11 @@ CREATE TABLE IF NOT EXISTS bccs_check(
     amount REAL NOT NULL,
     PRIMARY KEY(rev_date, branch_code)
 );
+-- Nguồn doanh thu chi nhánh từng ngày BCCS: TH_CN (lấy thẳng) hoặc CT_NV (tính qua mapping NV)
+CREATE TABLE IF NOT EXISTS bccs_days(
+    rev_date TEXT PRIMARY KEY,
+    src TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS payment_rev(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     pay_date TEXT NOT NULL,
@@ -143,5 +159,8 @@ def init_db():
         cols = [r[1] for r in con.execute("PRAGMA table_info(branches)")]
         if "erp_code" not in cols:        # nâng cấp CSDL cũ
             con.execute("ALTER TABLE branches ADD COLUMN erp_code TEXT")
+        if con.execute("SELECT COUNT(*) FROM branches").fetchone()[0] == 0:
+            for c, n in DEFAULT_BRANCHES:       # danh mục chi nhánh mặc định (theo TH_CN)
+                con.execute("INSERT INTO branches(code,name) VALUES(?,?)", (c, n))
         con.execute("INSERT OR IGNORE INTO branches(code,name,active) VALUES(?,?,0)",
                     (UNMAPPED, "(Chưa mapping chi nhánh)"))

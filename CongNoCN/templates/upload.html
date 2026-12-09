@@ -1,15 +1,16 @@
 {% extends "base.html" %}{% block body %}
 <h2>Nạp doanh thu từ hệ thống</h2>
 <div class="card"><form method="post" enctype="multipart/form-data" class="inline">
-<label>Loại file<select name="kind" onchange="document.getElementById('rd').style.display=this.value=='BCCS'?'':'none'"><option value="BCCS">BCCS (doanh thu theo chi nhánh sheet TH_CN)</option><option value="PAYMENT">PAYMENT (gạch nợ cước)</option></select></label>
-<label>File (.xls/.xlsx)<input type="file" name="file" accept=".xls,.xlsx" required></label>
-<label id="rd">Ngày doanh thu BCCS<input type="date" name="rev_date"><span class="muted">bỏ trống nếu file xuất đúng 1 ngày</span></label>
+<label>Loại file<select name="kind" onchange="document.getElementById('rd').style.display=this.value=='BCCS'?'':'none'"><option value="BCCS">BCCS</option><option value="PAYMENT">PAYMENT (gạch nợ cước)</option></select></label>
+<label>File (.xls/.xlsx)<input type="file" name="file" accept=".xls,.xlsx" multiple required><span class="muted">chọn được nhiều file (giữ Ctrl/Shift)</span></label>
+<label id="rd">Ngày doanh thu BCCS<input type="date" name="rev_date"><span class="muted">bỏ trống: lấy ngày trong file (bắt buộc khi nạp nhiều file)</span></label>
 <button>Nạp</button></form>
 <p class="muted">BCCS: ghi đè doanh thu của ngày đã chọn. PAYMENT: ghi đè toàn bộ gạch nợ trong khoảng ngày của file (From date → To date), nên xuất lại file lũy kế cũng không bị trùng.</p></div>
-{% if result %}<div class="card"><h3>Kết quả nạp {{result.kind}} — {{result.date}}</h3>
-<p>Tổng tiền: <b>{{result.total|m}}</b> — {{ result.staff|length if result.kind=='BCCS' else result['items']|length }} dòng</p>
-<b>Kiểm tra:</b><ul>{% for c in result.checks %}<li class="{{'ok' if 'KHỚP' in c else 'bad'}}">{{c}}</li>{% endfor %}</ul>
-<a class="btn" href="/mapping/{{result.kind}}">Kiểm tra mapping nhân viên</a></div>{% endif %}
+{% if results %}<div class="card"><h3>Kết quả nạp {{kind}} ({{results|length}} file)</h3>
+<table><tr><th>File</th><th>Kết quả</th><th>Ngày</th><th>Nguồn chi nhánh</th><th class="n">Tổng tiền</th><th>Kiểm tra</th></tr>
+{% for r in results %}<tr><td>{{r.file}}</td><td class="{{'ok' if r.ok else 'bad'}}">{{'Thành công' if r.ok else 'LỖI'}}</td><td>{{r.date}}</td><td>{{r.src}}</td><td class="n">{{r.total|m}}</td>
+<td>{% for c in r.checks %}<div class="{{'ok' if 'KHỚP' in c else ('bad' if ('LỖI' in c or 'LỆCH' in c or 'CẢNH BÁO' in c) else 'muted')}}">{{c}}</div>{% endfor %}</td></tr>{% endfor %}</table>
+<a class="btn" href="/mapping/{{kind}}">Kiểm tra mapping nhân viên</a></div>{% endif %}
 <h3>Xóa dữ liệu đã nạp</h3>
 <div class="card"><form method="post" action="/nap-doanh-thu/xoa-khoang" class="inline" onsubmit="return confirm('Xóa toàn bộ doanh thu '+this.kind.value+' từ '+this.d1.value+' đến '+this.d2.value+'? Không hoàn tác được.')">
 <label>Loại<select name="kind"><option value="BCCS">BCCS</option><option value="PAYMENT">PAYMENT</option><option value="ALL">Cả hai</option></select></label>
