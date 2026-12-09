@@ -147,6 +147,7 @@ def import_bccs(con, path, filename, rev_date=None):
     - Không có TH_CN: tính doanh thu chi nhánh = tổng NV theo mapping NV -> chi nhánh.
     """
     p = parse_bccs(path)
+    before = con.execute("SELECT COUNT(*) FROM staff_map WHERE source='BCCS'").fetchone()[0]
     if not rev_date:
         if not p["from"]:
             raise ValueError("không đọc được ngày trong file (dòng 'From date ... to date')")
@@ -171,11 +172,12 @@ def import_bccs(con, path, filename, rev_date=None):
             continue
         con.execute("INSERT INTO bccs_rev(rev_date,staff_code,staff_name,amount,batch_id) VALUES(?,?,?,?,?)",
                     (rev_date, code, s["name"], s["amount"], bid))
-        con.execute("INSERT OR IGNORE INTO staff_map(source,staff_code,staff_name) VALUES('BCCS',?,?)",
-                    (code, s["name"]))
+        con.execute("INSERT OR IGNORE INTO staff_map(source,staff_code,staff_name,first_seen) "
+                    "VALUES('BCCS',?,?,date('now','localtime'))", (code, s["name"]))
     for code, _, amt in p["branches"]:
         con.execute("INSERT OR REPLACE INTO bccs_check(rev_date,branch_code,amount) VALUES(?,?,?)",
                     (rev_date, code, amt))
+    p["new_staff"] = con.execute("SELECT COUNT(*) FROM staff_map WHERE source='BCCS'").fetchone()[0] - before
     import automap
     p["auto"] = automap.auto_map_bccs(con)
     rebuild_bccs_from_staff(con)
@@ -259,6 +261,7 @@ def suggest_branch(con, staff_code, bc_name):
 def import_payment(con, path, filename):
     """Nạp gạch nợ cước; ghi đè toàn bộ dữ liệu trong khoảng ngày của file."""
     p = parse_payment(path)
+    before = con.execute("SELECT COUNT(*) FROM staff_map WHERE source='PAYMENT'").fetchone()[0]
     cur = con.execute("INSERT INTO import_batches(kind,filename,date_from,date_to,rows,total,check_msg) "
                       "VALUES('PAYMENT',?,?,?,?,?,?)",
                       (filename, p["from"], p["to"], len(p["items"]), p["total"], "\n".join(p["checks"])))
@@ -269,8 +272,8 @@ def import_payment(con, path, filename):
                     "staff_code,staff_name,service,bc_name,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                     (i["pay_date"], i["contract"], i["subscriber"], i["customer"], i["address"], i["amount"],
                      i["invoice_no"], i["staff_code"], i["staff_name"], i["service"], i["bc_name"], bid))
-        con.execute("INSERT OR IGNORE INTO staff_map(source,staff_code,staff_name) VALUES('PAYMENT',?,?)",
-                    (i["staff_code"], i["staff_name"]))
+        con.execute("INSERT OR IGNORE INTO staff_map(source,staff_code,staff_name,first_seen) "
+                    "VALUES('PAYMENT',?,?,date('now','localtime'))", (i["staff_code"], i["staff_name"]))
     # gợi ý chi nhánh cho user chưa map: mã BCxx trong user, hoặc user chỉ gạch nợ trong 1 business center
     bcs = {}
     for i in p["items"]:
@@ -283,6 +286,7 @@ def import_payment(con, path, filename):
             if sug:
                 con.execute("UPDATE staff_map SET branch_code=? WHERE source='PAYMENT' AND staff_code=?",
                             (sug, code))
+    p["new_staff"] = con.execute("SELECT COUNT(*) FROM staff_map WHERE source='PAYMENT'").fetchone()[0] - before
     return p
 
 

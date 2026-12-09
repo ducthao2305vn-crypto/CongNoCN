@@ -159,6 +159,11 @@ def init_db():
         cols = [r[1] for r in con.execute("PRAGMA table_info(branches)")]
         if "erp_code" not in cols:        # nâng cấp CSDL cũ
             con.execute("ALTER TABLE branches ADD COLUMN erp_code TEXT")
+        scols = [r[1] for r in con.execute("PRAGMA table_info(staff_map)")]
+        if "first_seen" not in scols:     # NV mới: ngày xuất hiện lần đầu + đã xác nhận mapping chưa
+            con.execute("ALTER TABLE staff_map ADD COLUMN first_seen TEXT")
+            con.execute("ALTER TABLE staff_map ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0")
+            con.execute("UPDATE staff_map SET confirmed=1")
         if con.execute("SELECT COUNT(*) FROM branches").fetchone()[0] == 0:
             for c, n in DEFAULT_BRANCHES:       # danh mục chi nhánh mặc định (theo TH_CN)
                 con.execute("INSERT INTO branches(code,name) VALUES(?,?)", (c, n))

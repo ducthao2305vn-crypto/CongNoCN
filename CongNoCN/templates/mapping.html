@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block body %}
-<h2>Mapping nhân viên {{source}} → chi nhánh</h2>
+<h2>Mapping nhân viên {{source}} → chi nhánh → ERP</h2>
+<p class="muted">Nhân viên mới xuất hiện trong file doanh thu được <b>tự thêm vào danh mục</b>, tự gợi ý chi nhánh và đối tượng ERP (theo mapping chi nhánh → ERP). Kiểm tra rồi bấm Lưu để xác nhận.</p>
 {% if source=='BCCS' %}<div class="flash ok">Công nợ BCCS đã tính <b>thẳng theo chi nhánh của sheet TH_CN</b>. Trang này chỉ để tham khảo doanh thu theo nhân viên (CT_NV), mapping ở đây <b>không ảnh hưởng</b> số công nợ.</div><p class="muted">File CT_NV không có chi nhánh, cần gán mỗi mã NV (cột A) cho 1 chi nhánh (danh mục lấy từ sheet TH_CN). Dùng bảng "Đối chiếu với TH_CN" bên dưới để biết đã map đúng chưa (lệch = 0 là đúng).</p>
 {% else %}<p class="muted">User gạch nợ (cột M). Tự gợi ý theo mã BCxx trong user, hoặc theo Business center nếu user chỉ gạch nợ trong 1 BC. Lưu ý: 1 user có thể gạch nợ cho khách ở nhiều BC — công nợ vẫn tính cho chi nhánh của user.</p>{% endif %}
 {% if source=='BCCS' %}<div class="card"><form method="post" class="inline"><input type="hidden" name="action" value="auto">
@@ -15,10 +16,12 @@
 <form class="inline"><label>Ngày<select name="check_day" onchange="this.form.submit()">{% for d in days %}<option {{'selected' if d==check_day}}>{{d}}</option>{% endfor %}</select></label><input type="hidden" name="only" value="{{only}}"></form>
 <table><tr><th>Chi nhánh</th><th class="n">DT theo mapping (CT_NV)</th><th class="n">TH_CN</th><th class="n">Lệch</th></tr>
 {% for c in check %}<tr><td>{{c.branch}} - {{c.name}}</td><td class="n">{{c.mapped|m}}</td><td class="n">{{c.th_cn|m}}</td><td class="n {{'bad' if c.diff|abs>0.01 else 'ok'}}">{{c.diff|m}}</td></tr>{% endfor %}</table></div>{% endif %}
-<form class="inline"><label>Hiển thị<select name="only" onchange="this.form.submit()"><option value="unmapped" {{'selected' if only=='unmapped'}}>Chưa map</option><option value="all" {{'selected' if only=='all'}}>Tất cả</option></select></label>
+<form class="inline"><label>Hiển thị<select name="only" onchange="this.form.submit()"><option value="new" {{'selected' if only=='new'}}>NV mới chờ xác nhận ({{n_new}})</option><option value="unmapped" {{'selected' if only=='unmapped'}}>Chưa map</option><option value="all" {{'selected' if only=='all'}}>Tất cả</option></select></label>
 <label>Tìm<input name="q" value="{{q}}"></label><button>Lọc</button></form>
-<form method="post"><table><tr><th>Mã NV</th><th>Tên</th>{% if source=='PAYMENT' %}<th>Business center trong file (KH)</th>{% else %}<th>Lý do gán</th>{% endif %}<th class="n">Tổng DT</th><th>Ngày cuối</th><th>Chi nhánh</th></tr>
-{% for r in rows %}<tr><td>{{r.staff_code}}</td><td>{{r.staff_name}}</td>{% if source=='PAYMENT' %}<td class="muted">{{r.bcs or ''}}</td>{% else %}<td class="muted">{{r.hint or ''}}</td>{% endif %}<td class="n">{{r.total|m}}</td><td>{{r.last_dt or ''}}</td>
-<td><select name="m__{{r.staff_code}}"><option value="">-- chưa map --</option>{% for b in branches %}<option value="{{b.code}}" {{'selected' if b.code==r.branch_code}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></td></tr>{% endfor %}
-</table>{% if rows %}<button>Lưu mapping</button>{% else %}<p>Không có nhân viên nào.</p>{% endif %}</form>
+<form method="post"><table><tr><th>Mã NV</th><th>Tên</th>{% if source=='PAYMENT' %}<th>Business center trong file (KH)</th>{% else %}<th>Lý do gán</th>{% endif %}<th class="n">Tổng DT</th><th>Ngày cuối</th><th>Chi nhánh</th><th>Đối tượng ERP</th></tr>
+{% for r in rows %}<tr><td>{{r.staff_code}}{% if not r.confirmed %} <span class="tag" style="background:#e67e22">MỚI {{r.first_seen or ''}}</span>{% endif %}</td><td>{{r.staff_name}}</td>{% if source=='PAYMENT' %}<td class="muted">{{r.bcs or ''}}</td>{% else %}<td class="muted">{{r.hint or ''}}</td>{% endif %}<td class="n">{{r.total|m}}</td><td>{{r.last_dt or ''}}</td>
+<td><select name="m__{{r.staff_code}}" onchange="this.closest('tr').querySelector('.erp').textContent=ERP[this.value]||''"><option value="">-- chưa map --</option>{% for b in branches %}<option value="{{b.code}}" {{'selected' if b.code==r.branch_code}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></td><td class="erp muted">{{erp_by_branch.get(r.branch_code,'')}}</td></tr>{% endfor %}
+</table>{% if rows %}<button>Lưu mapping {{'& xác nhận NV mới' if only=='new'}}</button>{% else %}<p>Không có nhân viên nào.</p>{% endif %}</form>
+<script>var ERP={{erp_by_branch|tojson}};</script>
+<style>.tag{font-size:11px;padding:1px 5px;border-radius:3px;color:#fff}</style>
 {% endblock %}

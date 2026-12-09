@@ -52,11 +52,12 @@ def home():
     with db.connect() as con:
         bccs = ledger.daily(con, "BCCS", day)
         pay = ledger.daily(con, "PAYMENT", day)
+        new_staff = con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE confirmed=0 GROUP BY source").fetchall()
         unmapped = con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE (branch_code IS NULL OR branch_code='') AND source='PAYMENT' "
                                "GROUP BY source").fetchall()
         batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
         tree, grand = ledger.erp_tree(con, db.SERVICES, day, day)
-    return render_template("home.html", day=day, bccs=bccs, pay=pay, unmapped=unmapped, batches=batches,
+    return render_template("home.html", day=day, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
                            tree=tree, grand=grand)
 
 
@@ -129,18 +130,22 @@ def upload():
                     if kind == "BCCS":
                         p = importers.import_bccs(con, path, fs.filename, rev_date)
                         results.append({"file": fs.filename, "ok": True, "date": p["date"], "total": p["total"],
-                                        "checks": p["checks"], "src": "TH_CN" if p["branches"] else "CT_NV (mapping NV)"})
+                                        "checks": p["checks"], "src": "TH_CN" if p["branches"] else "CT_NV (mapping NV)",
+                                        "new": p["new_staff"]})
                     else:
                         p = importers.import_payment(con, path, fs.filename)
                         results.append({"file": fs.filename, "ok": True, "date": f"{p['from']} → {p['to']}",
-                                        "total": p["total"], "checks": p["checks"], "src": ""})
+                                        "total": p["total"], "checks": p["checks"], "src": "", "new": p["new_staff"]})
             except Exception as ex:  # noqa: BLE001
                 results.append({"file": fs.filename, "ok": False, "date": "", "total": None,
-                                "checks": [f"LỖI: {ex}"], "src": ""})
+                                "checks": [f"LỖI: {ex}"], "src": "", "new": 0})
             finally:
                 os.unlink(path)
         n_ok = sum(r["ok"] for r in results)
         flash(f"Nạp {kind}: {n_ok}/{len(results)} file thành công", "ok" if n_ok == len(results) else "err")
+        n_new = sum(r["new"] for r in results)
+        if n_new:
+            flash(f"Có {n_new} nhân viên mới đã tự thêm vào danh mục và gợi ý chi nhánh/ERP — vào trang mapping, lọc 'NV mới' để xác nhận.", "err")
     with db.connect() as con:
         batches = con.execute("SELECT b.*, CASE kind WHEN 'BCCS' THEN (SELECT COUNT(*) FROM bccs_check r WHERE r.rev_date=b.date_from "
                               "AND b.id=(SELECT MAX(id) FROM import_batches x WHERE x.kind='BCCS' AND x.date_from=b.date_from)) "
@@ -211,13 +216,14 @@ def mapping(source):
             else:
                 for k, v in request.form.items():
                     if k.startswith("m__"):
-                        con.execute("UPDATE staff_map SET branch_code=? WHERE source=? AND staff_code=?",
-                                    (v or None, source, k[3:]))
+                        con.execute("UPDATE staff_map SET branch_code=?, confirmed=CASE WHEN ?<>'' THEN 1 ELSE confirmed END "
+                                    "WHERE source=? AND staff_code=?", (v or None, v or "", source, k[3:]))
             if source == "BCCS":
                 importers.rebuild_bccs_from_staff(con)
             flash("Đã lưu mapping", "ok")
             return redirect(request.full_path)
-        only = request.args.get("only", "unmapped")
+        only = request.args.get("only") or ("new" if con.execute(
+            "SELECT 1 FROM staff_map WHERE source=? AND confirmed=0 LIMIT 1", (source,)).fetchone() else "unmapped")
         q = request.args.get("q", "").strip()
         tbl, col = ("bccs_rev", "rev_date") if source == "BCCS" else ("payment_rev", "pay_date")
         sql = (f"SELECT sm.*, (SELECT SUM(amount) FROM {tbl} t WHERE t.staff_code=sm.staff_code) total, "
@@ -226,13 +232,18 @@ def mapping(source):
                 if source == "PAYMENT" else "") + " "
                "FROM staff_map sm WHERE source=?")
         args = [source]
-        if only == "unmapped":
+        if only == "new":
+            sql += " AND confirmed=0"
+        elif only == "unmapped":
             sql += " AND (branch_code IS NULL OR branch_code='')"
         if q:
             sql += " AND (staff_code LIKE ? OR staff_name LIKE ?)"
             args += [f"%{q}%", f"%{q}%"]
         rows = con.execute(sql + " ORDER BY staff_code", args).fetchall()
         rules = con.execute("SELECT * FROM prefix_rules WHERE source=? ORDER BY prefix", (source,)).fetchall()
+        n_new = con.execute("SELECT COUNT(*) FROM staff_map WHERE source=? AND confirmed=0", (source,)).fetchone()[0]
+        erp_by_branch = {r["code"]: (r["erp_code"] or "") + (" - " + r["ename"] if r["ename"] else "") for r in con.execute(
+            "SELECT b.code, b.erp_code, e.name ename FROM branches b LEFT JOIN erp_objects e ON e.code=b.erp_code")}
         check, check_day = [], None
         if source == "BCCS":
             days = [r[0] for r in con.execute("SELECT DISTINCT rev_date FROM bccs_check ORDER BY 1 DESC LIMIT 60")]
@@ -242,7 +253,8 @@ def mapping(source):
         else:
             days = []
         return render_template("mapping.html", source=source, rows=rows, rules=rules, only=only, q=q,
-                               branches=active_branches(con), check=check, check_day=check_day, days=days)
+                               branches=active_branches(con), check=check, check_day=check_day, days=days,
+                               n_new=n_new, erp_by_branch=erp_by_branch)
 
 
 # ------------------------------------------------------------------ Chi nhánh & số dư đầu
