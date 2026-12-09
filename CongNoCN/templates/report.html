@@ -8,6 +8,6 @@
 <button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form></div>
 <p class="muted">Kỳ {{d1}} → {{d2}}. Tuổi nợ tính tại cuối ngày {{d2}}, tiền nộp phân bổ cho khoản phát sinh cũ nhất trước (FIFO).
 {% if service=='BCCS' %} Hạn nộp = ngày bán + 1 (trước 10h). Nợ quá hạn = phần doanh thu đến hết ngày {{d2}} − 1 chưa được nộp đến hết ngày {{d2}}.{% else %} Payment không có hạn N+1; số dư là tiền cước đã gạch nợ chờ khách chuyển khoản.{% endif %}</p>
-{% if service=='PAYMENT' %}<label><input type="checkbox" onchange="document.querySelectorAll('table.sum').forEach(t=>t.classList.toggle('shownv',this.checked))"> Hiện nhân viên còn nợ</label>{% endif %}
+<label><input type="checkbox" onchange="document.querySelectorAll('table.sum').forEach(t=>t.classList.toggle('shownv',this.checked))"> {{ 'Hiện nhân viên còn nợ' if service=='PAYMENT' else 'Hiện doanh thu từng nhân viên' }}</label>
 {{ table(rows, tot, service, kind=='ngay', d2, True, staff) }}
 {% endblock %}

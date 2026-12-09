@@ -68,7 +68,8 @@ def home():
         batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
         tree, grand = ledger.erp_tree(con, db.SERVICES, d1, d2)
         staff_pay = ledger.staff_breakdown(con, "PAYMENT", d1, d2, pay[0])
-    return render_template("home.html", staff_pay=staff_pay, day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
+        staff_bccs = ledger.bccs_staff_revenue(con, d1, d2, bccs[0])
+    return render_template("home.html", staff_pay=staff_pay, staff_bccs=staff_bccs, day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
                            tree=tree, grand=grand)
 
 
@@ -448,7 +449,8 @@ def report():
     kind, d1, d2 = period_from_args(request.args)
     with db.connect() as con:
         rows, tot = ledger.summary(con, service, d1, d2)
-        staff = ledger.staff_breakdown(con, service, d1, d2, rows) if service == "PAYMENT" else None
+        staff = (ledger.staff_breakdown(con, service, d1, d2, rows) if service == "PAYMENT"
+                 else ledger.bccs_staff_revenue(con, d1, d2, rows))
     if request.args.get("xlsx"):
         head = ["Mã CN", "Chi nhánh", "Mã ERP", "Dư nợ đầu kỳ", "Doanh thu", "Đã nộp", "Dư nợ cuối kỳ"]
         if service == "BCCS":

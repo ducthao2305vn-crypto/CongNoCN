@@ -354,3 +354,21 @@ def _staff_payment(con, d1, d2, branch_rows):
             s["oldest_days"] = (d(d2) - d(s["oldest"])).days if s["oldest"] else None
         out[br] = lst
     return out
+
+
+def bccs_staff_revenue(con, d1, d2, branch_rows):
+    """Doanh thu BCCS từng nhân viên trong kỳ (chỉ để xem; công nợ BCCS theo dõi cấp đơn vị)."""
+    expr = branch_expr("BCCS", "r")
+    by = defaultdict(list)
+    for r in con.execute(f"SELECT {expr} br, staff_code, MAX(staff_name) sn, SUM(amount) amt, COUNT(DISTINCT rev_date) nd "
+                         "FROM bccs_rev r WHERE rev_date BETWEEN ? AND ? GROUP BY br, staff_code ORDER BY amt DESC",
+                         (d1, d2)):
+        by[r["br"]].append({"code": r["staff_code"], "name": r["sn"] or "", "rev": r["amt"], "days": r["nd"]})
+    out = {}
+    for row in branch_rows:
+        lst = [s for s in by.get(row["branch"], []) if abs(s["rev"]) > 0.005]
+        diff = row["rev"] - sum(s["rev"] for s in lst)
+        if abs(diff) > 0.005:
+            lst.append({"code": "(Chênh lệch TH_CN / không có chi tiết NV)", "name": "", "rev": diff, "days": None})
+        out[row["branch"]] = lst
+    return out

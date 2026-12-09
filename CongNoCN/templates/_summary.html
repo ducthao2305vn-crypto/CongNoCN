@@ -12,10 +12,12 @@
 <td>{{r.oldest or ''}}{% if r.oldest_days %} <span class="muted">({{r.oldest_days}} ngày)</span>{% endif %}</td>
 <td><a href="/so-chi-tiet?service={{service}}&branch={{r.branch}}&d2={{d2}}">sổ</a>{% if service=='PAYMENT' %} · <a href="/cuoc-ton?branch={{r.branch}}&asof={{d2}}">HĐ</a>{% endif %}</td>
 </tr>
-{% if staff %}{% for s in staff.get(r.branch, []) %}<tr class="nv"><td></td><td style="padding-left:26px">↳ {% if s.code.startswith('(') %}{{s.code}}{% else %}<a href="/cuoc-ton?branch={{r.branch}}&staff={{s.code|urlencode}}&asof={{d2}}">{{s.code}}</a>{% if s.name %} - {{s.name}}{% endif %}{% if s.n_open %} <span class="muted">({{s.n_open}} HĐ)</span>{% endif %}{% endif %}</td>
+{% if staff %}{% for s in staff.get(r.branch, []) %}{% if service=='BCCS' %}<tr class="nv"><td></td><td style="padding-left:26px">↳ {{s.code}}{% if s.name %} - {{s.name}}{% endif %}{% if s.days %} <span class="muted">({{s.days}} ngày bán)</span>{% endif %}</td>
+<td></td><td class="n">{{s.rev|m}}</td><td></td><td></td><td></td>{% for a in AGING %}<td class="ag"></td>{% endfor %}<td></td><td></td></tr>
+{% else %}<tr class="nv"><td></td><td style="padding-left:26px">↳ {% if s.code.startswith('(') %}{{s.code}}{% else %}<a href="/cuoc-ton?branch={{r.branch}}&staff={{s.code|urlencode}}&asof={{d2}}">{{s.code}}</a>{% if s.name %} - {{s.name}}{% endif %}{% if s.n_open %} <span class="muted">({{s.n_open}} HĐ)</span>{% endif %}{% endif %}</td>
 <td class="n">{{s.opening|m}}</td><td class="n">{{s.rev|m}}</td><td class="n">{{s.dep|m}}</td><td class="n"><b>{{s.closing|m}}</b></td>
 {% if service=='BCCS' %}<td class="n {{'bad' if s.overdue>0.005}}">{{s.overdue|m}}</td>{% endif %}
-{% for a in AGING %}<td class="ag"></td>{% endfor %}<td>{{s.oldest or ''}}{% if s.oldest_days %} <span class="muted">({{s.oldest_days}} ngày)</span>{% endif %}</td><td></td></tr>{% endfor %}{% endif %}
+{% for a in AGING %}<td class="ag"></td>{% endfor %}<td>{{s.oldest or ''}}{% if s.oldest_days %} <span class="muted">({{s.oldest_days}} ngày)</span>{% endif %}</td><td></td></tr>{% endif %}{% endfor %}{% endif %}
 {% endfor %}
 <tr class="tot"><td colspan="2">TỔNG CỘNG</td><td class="n">{{tot.opening|m}}</td><td class="n">{{tot.rev|m}}</td><td class="n">{{tot.dep|m}}</td><td class="n">{{tot.closing|m}}</td>
 {% if service=='BCCS' %}<td class="n">{{tot.overdue|m}}</td>{% endif %}{% for v in tot.aging %}<td class="n ag">{{v|m}}</td>{% endfor %}<td></td><td></td></tr>
