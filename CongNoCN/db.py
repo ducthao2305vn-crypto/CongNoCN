@@ -141,6 +141,10 @@ CREATE TABLE IF NOT EXISTS pay_match(
     deposit_id INTEGER NOT NULL,
     amount REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS settings(
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
 -- Số dư đầu kỳ khi bắt đầu dùng phần mềm
 CREATE TABLE IF NOT EXISTS openings(
     service TEXT NOT NULL,
@@ -180,3 +184,14 @@ def init_db():
                 con.execute("INSERT INTO branches(code,name) VALUES(?,?)", (c, n))
         con.execute("INSERT OR IGNORE INTO branches(code,name,active) VALUES(?,?,0)",
                     (UNMAPPED, "(Chưa mapping chi nhánh)"))
+
+
+def get_setting(key, default=None):
+    with connect() as con:
+        r = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return r[0] if r else default
+
+
+def set_setting(key, value):
+    with connect() as con:
+        con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, value))

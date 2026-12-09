@@ -2,16 +2,16 @@
 <form class="inline"><label>Xem theo<select name="mode" onchange="this.form.submit()"><option value="ngay" {{'selected' if mode=='ngay'}}>Một ngày</option><option value="ky" {{'selected' if mode=='ky'}}>Từ ngày → đến ngày</option></select></label>
 {% if mode=='ky' %}<label>Từ ngày<input type="date" name="d1" value="{{d1}}"></label><label>Đến ngày<input type="date" name="d2" value="{{d2}}"></label><button>Xem</button>
 {% else %}<label>Ngày xem công nợ<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label>{% endif %}
-<span class="muted">Kỳ: {{d1}} → {{d2}}</span></form>
+<span class="muted">Kỳ báo cáo: {{d1}} → {{d2}}</span></form>
 {% for u in new_staff %}<div class="flash err">Có {{u.n}} nhân viên {{u.source}} mới đã tự thêm vào danh mục (đã gợi ý chi nhánh/ERP) → <a href="/mapping/{{u.source}}?only=new">xác nhận</a></div>{% endfor %}
 {% for u in unmapped %}<div class="flash err">Có {{u.n}} user {{u.source}} chưa mapping chi nhánh → <a href="/mapping/{{u.source}}">mapping ngay</a></div>{% endfor %}
 <style>.kpi{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.kpi .card{min-width:200px;margin:0}.kpi b{font-size:20px;display:block}
 .tabs{display:flex;gap:4px;border-bottom:2px solid #1f3b57;margin-top:8px}.tabs a{padding:8px 14px;background:#dfe6ee;color:#1f3b57;text-decoration:none;border-radius:4px 4px 0 0;cursor:pointer}.tabs a.on{background:#1f3b57;color:#fff}
 .pane{display:none;padding-top:10px}.pane.on{display:block}</style>
 <div class="kpi">
-<div class="card">BCCS – dư nợ cuối kỳ<b>{{bccs[1].closing|m}}</b><span class="muted">DT {{bccs[1].rev|m}} · nộp {{bccs[1].dep|m}}</span></div>
+<div class="card">BCCS – dư nợ cuối kỳ<b>{{bccs[1].closing|m}}</b><span class="muted">Doanh thu {{bccs[1].rev|m}} · Đã nộp {{bccs[1].dep|m}}</span></div>
 <div class="card">BCCS – quá hạn (sau 10h N+1)<b class="{{'bad' if bccs[1].overdue>0.005}}">{{bccs[1].overdue|m}}</b></div>
-<div class="card">Payment – chờ khách chuyển khoản<b>{{pay[1].closing|m}}</b><span class="muted">gạch nợ {{pay[1].rev|m}} · CK {{pay[1].dep|m}}</span></div>
+<div class="card">Payment – chờ khách chuyển khoản<b>{{pay[1].closing|m}}</b><span class="muted">Gạch nợ {{pay[1].rev|m}} · Khách CK {{pay[1].dep|m}}</span></div>
 <div class="card">Tổng công nợ<b>{{(bccs[1].closing+pay[1].closing)|m}}</b></div>
 </div>
 <div class="tabs"><a data-t="erp">Theo đối tượng ERP</a><a data-t="bccs">Chi tiết BCCS</a><a data-t="pay">Chi tiết Payment</a></div>

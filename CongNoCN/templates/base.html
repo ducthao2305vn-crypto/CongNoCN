@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>CongNoCN - Công nợ chi nhánh</title>
+<!doctype html><html lang="{{ 'vi' if LANG=='vi' else 'en' }}"><head><meta charset="utf-8"><title>CongNoCN - Công nợ chi nhánh</title>
 <style>
 body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f4f6f8;color:#222;font-size:14px}
 nav{background:#1f3b57;padding:0 16px;display:flex;gap:4px;flex-wrap:wrap}
@@ -38,6 +38,7 @@ tr.nv{display:none;background:#fbfcfd;font-size:13px;color:#444} table.shownv tr
 <a href="/chi-nhanh">Chi nhánh / Số dư đầu</a>
 <a href="/erp" class="{{'on' if request.path=='/erp'}}">Đối tượng ERP</a>
 <a href="/bao-cao-erp">Báo cáo ERP</a>
+<span style="margin-left:auto;padding:12px 6px;color:#fff">🌐 <a href="/lang/en" style="display:inline;padding:4px;{{ 'font-weight:bold;text-decoration:underline' if LANG!='vi' }}">EN</a> | <a href="/lang/vi" style="display:inline;padding:4px;{{ 'font-weight:bold;text-decoration:underline' if LANG=='vi' }}">VI</a></span>
 </nav><main>
 {% for c,m in get_flashed_messages(with_categories=true) %}<div class="flash {{c}}">{{m}}</div>{% endfor %}
 {% block body %}{% endblock %}

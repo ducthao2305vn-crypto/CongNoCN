@@ -19,7 +19,29 @@ import ledger
 
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 app = Flask(__name__, template_folder=os.path.join(BASE, "templates"))
+app.json.ensure_ascii = False      # để dịch được thông báo JSON
 app.secret_key = os.environ.get("CONGNO_SECRET", "congno-local")
+
+
+def lang():
+    # lưu trong CSDL (bản desktop đổi cổng mỗi lần mở nên cookie không giữ được); mặc định tiếng Anh
+    return "vi" if db.get_setting("lang", "en") == "vi" else "en"
+
+
+@app.after_request
+def translate_response(resp):
+    """Chế độ English: dịch trang HTML / JSON trước khi gửi (giao diện gốc viết tiếng Việt)."""
+    if lang() == "en" and resp.status_code < 400 and not resp.direct_passthrough and \
+            (resp.mimetype in ("text/html", "application/json")):
+        import i18n
+        resp.set_data(i18n.tr(resp.get_data(as_text=True)))
+    return resp
+
+
+@app.get("/lang/<code>")
+def set_lang(code):
+    db.set_setting("lang", "vi" if code == "vi" else "en")
+    return redirect(request.referrer or url_for("home"))
 
 
 @app.template_filter("m")
@@ -33,7 +55,7 @@ def money(v):
 
 @app.context_processor
 def globals_():
-    return {"BANKS": db.BANKS, "SERVICES": db.SERVICES, "AGING": [b[0] for b in ledger.AGING_BUCKETS],
+    return {"LANG": lang(), "BANKS": db.BANKS, "SERVICES": db.SERVICES, "AGING": [b[0] for b in ledger.AGING_BUCKETS],
             "UNMAPPED": db.UNMAPPED}
 
 
@@ -505,17 +527,19 @@ def erp_tree_xlsx(tree, grand, service, d1, d2):
     from openpyxl.styles import Font, PatternFill
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.append([f"CÔNG NỢ THEO ĐỐI TƯỢNG ERP ({service}) {d1} → {d2}"])
+    import i18n
+    T = (lambda s: i18n.tr_cell(s)) if lang() == "en" else (lambda s: s)
+    ws.append([T(f"CÔNG NỢ THEO ĐỐI TƯỢNG ERP ({service}) {d1} → {d2}")])
     ws["A1"].font = Font(bold=True, size=13)
     ws.append([])
-    ws.append(["Mã ERP / Chi nhánh", "Tên", "Dịch vụ", "Dư nợ đầu kỳ", "PS Nợ (Doanh thu)", "PS Có (Đã nộp)",
-               "Dư nợ cuối kỳ", "Nợ quá hạn (BCCS)"])
+    ws.append([T(x) for x in ["Mã ERP / Chi nhánh", "Tên", "Dịch vụ", "Dư nợ đầu kỳ", "PS Nợ (Doanh thu)",
+                              "PS Có (Đã nộp)", "Dư nợ cuối kỳ", "Nợ quá hạn (BCCS)"]])
     for c in ws[3]:
         c.font = Font(bold=True)
     fill = PatternFill("solid", fgColor="E8EEF4")
     ks = ("opening", "rev", "dep", "closing", "overdue")
     for n in tree:
-        ws.append([n["erp"], n["name"], "Tổng"] + [n[k] for k in ks])
+        ws.append([T(n["erp"]), n["name"], T("Tổng")] + [n[k] for k in ks])
         for c in ws[ws.max_row]:
             c.font = Font(bold=True)
             c.fill = fill
@@ -523,7 +547,7 @@ def erp_tree_xlsx(tree, grand, service, d1, d2):
             ws.append(["    " + ch["branch"], ch["name"], ch["service"]] + [ch[k] for k in ks])
             ws.row_dimensions[ws.max_row].outline_level = 1
             ws.row_dimensions[ws.max_row].hidden = True
-    ws.append(["TỔNG CỘNG", "", ""] + [grand[k] for k in ks])
+    ws.append([T("TỔNG CỘNG"), "", ""] + [grand[k] for k in ks])
     for c in ws[ws.max_row]:
         c.font = Font(bold=True)
     ws.sheet_properties.outlinePr.summaryBelow = False
@@ -613,7 +637,7 @@ def report():
             if service == "BCCS":
                 line.append(r["overdue"])
             data.append(line + list(r["aging"]) + [r["oldest"], r["oldest_days"]])
-        return xlsx(f"CongNo_{service}_{d1}_{d2}.xlsx", f"CÔNG NỢ {service} TỪ {d1} ĐẾN {d2}", head, data)
+        return xlsx(f"CongNo_{service}_{d1}_{d2}.xlsx", f"CÔNG NỢ {service} {d1} → {d2}", head, data)
     return render_template("report.html", service=service, kind=kind, d1=d1, d2=d2, rows=rows, tot=tot, staff=staff,
                            args=request.args)
 
@@ -789,6 +813,11 @@ def reconcile_view():
 def xlsx(fname, title, head, data):
     import openpyxl
     from openpyxl.styles import Font
+    if lang() == "en":
+        import i18n
+        title, head = i18n.tr(title), [i18n.tr_cell(h) for h in head]
+        data = [[i18n.tr_cell(c) for c in r] for r in data]
+        fname = i18n.tr(fname)
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.append([title])

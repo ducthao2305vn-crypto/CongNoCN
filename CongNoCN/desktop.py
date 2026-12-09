@@ -30,7 +30,7 @@ def main():
     try:
         import webview
         webview.settings["ALLOW_DOWNLOADS"] = True        # cho phép lưu file Excel xuất ra
-        webview.create_window("CongNoCN - Quản lý công nợ chi nhánh", url,
+        webview.create_window("CongNoCN - Branch Receivables", url,
                               width=1400, height=860, min_size=(1000, 600), confirm_close=True)
         webview.start()
     except Exception:  # noqa: BLE001 - máy thiếu WebView2: mở bằng trình duyệt
