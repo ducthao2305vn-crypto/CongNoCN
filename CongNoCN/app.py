@@ -190,8 +190,10 @@ def _save_deposit(con, f):
 
 
 def _dep_row(con, i):
-    r = con.execute("SELECT d.*, b.name bname, b.erp_code erp, e.name ename FROM deposits d "
+    r = con.execute("SELECT d.*, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
+                    "t.tx_date m_date, t.account_no m_acc, t.description m_desc FROM deposits d "
                     "LEFT JOIN branches b ON b.code=d.branch_code LEFT JOIN erp_objects e ON e.code=b.erp_code "
+                    "LEFT JOIN dep_match m ON m.deposit_id=d.id LEFT JOIN bank_tx t ON t.id=m.tx_id "
                     "WHERE d.id=?", (i,)).fetchone()
     return dict(r) if r else None
 
@@ -203,10 +205,42 @@ def api_deposit_save():
     items = data if isinstance(data, list) else [data]
     out = []
     with db.connect() as con:
+        import bank
         for it in items:
             i, err = _save_deposit(con, it)
-            out.append({"ok": err is None, "error": err, "row": _dep_row(con, i) if i else None})
+            if i and it.get("tx_id"):                     # nhập từ giao dịch sao kê: ghép luôn
+                con.execute("DELETE FROM dep_match WHERE deposit_id=? OR tx_id=?", (i, it["tx_id"]))
+                con.execute("INSERT INTO dep_match(deposit_id, tx_id, manual) VALUES(?,?,1)", (i, it["tx_id"]))
+            out.append({"ok": err is None, "error": err, "row": i})
+        bank.auto_match(con)
+        for o in out:
+            o["row"] = _dep_row(con, o["row"]) if o["row"] else None
     return {"results": out}
+
+
+@app.get("/api/ghep/<int:i>")
+def api_match_candidates(i):
+    import bank
+    with db.connect() as con:
+        return {"items": bank.candidates(con, i)}
+
+
+@app.post("/api/ghep")
+def api_match_set():
+    """Ghép tay / bỏ ghép 1 khoản nộp với 1 giao dịch sao kê doanh thu."""
+    j = request.get_json(force=True)
+    with db.connect() as con:
+        con.execute("DELETE FROM dep_match WHERE deposit_id=?", (j["deposit_id"],))
+        con.execute("DELETE FROM dep_nomatch WHERE deposit_id=?", (j["deposit_id"],))
+        if j.get("tx_id"):
+            t = con.execute("SELECT cls FROM bank_tx WHERE id=?", (j["tx_id"],)).fetchone()
+            if not t or t["cls"] != "DT":
+                return {"ok": False, "error": "Chỉ ghép với giao dịch loại Doanh thu"}
+            con.execute("DELETE FROM dep_match WHERE tx_id=?", (j["tx_id"],))
+            con.execute("INSERT INTO dep_match(deposit_id, tx_id, manual) VALUES(?,?,1)", (j["deposit_id"], j["tx_id"]))
+        else:   # bỏ ghép: đánh dấu để không tự ghép lại
+            con.execute("INSERT OR IGNORE INTO dep_nomatch(deposit_id) VALUES(?)", (j["deposit_id"],))
+        return {"ok": True, "row": _dep_row(con, j["deposit_id"])}
 
 
 @app.delete("/api/nop-tien/<int:i>")
@@ -230,8 +264,12 @@ def deposits():
         else:
             d1 = a.get("d1") or date.today().replace(day=1).isoformat()
             d2 = a.get("d2") or today()
-        sql = ("SELECT d.*, b.name bname, b.erp_code erp, e.name ename FROM deposits d "
+        import bank
+        bank.auto_match(con)
+        sql = ("SELECT d.*, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
+               "t.tx_date m_date, t.account_no m_acc, t.description m_desc FROM deposits d "
                "LEFT JOIN branches b ON b.code=d.branch_code LEFT JOIN erp_objects e ON e.code=b.erp_code "
+               "LEFT JOIN dep_match m ON m.deposit_id=d.id LEFT JOIN bank_tx t ON t.id=m.tx_id "
                "WHERE dep_date BETWEEN ? AND ?")
         args = [d1, d2]
         if a.get("f_branch"):
@@ -241,13 +279,22 @@ def deposits():
             if a.get(k):
                 sql += f" AND {col}=?"
                 args.append(a[k])
+        if a.get("f_match") == "yes":
+            sql += " AND m.tx_id IS NOT NULL"
+        elif a.get("f_match") == "no":
+            sql += " AND m.tx_id IS NULL"
         if a.get("q"):
             sql += " AND (d.note LIKE ? OR d.branch_code LIKE ? OR b.name LIKE ? OR CAST(d.amount AS TEXT) LIKE ?)"
             args += [f"%{a['q']}%"] * 4
         rows = [dict(r) for r in con.execute(sql + " ORDER BY dep_date DESC, id DESC", args)]
         allb = ledger.erp_options(con)
         edit = _dep_row(con, int(a["edit"])) if a.get("edit") else None
-        return render_template("deposits.html", rows=rows, d1=d1, d2=d2, allb=allb, edit=edit, args=a,
+        stmt_open = [dict(r) for r in con.execute(
+            "SELECT t.id, t.tx_date, t.credit, t.description, t.note, t.account_no, t.erp_code, a.bank FROM bank_tx t "
+            "JOIN bank_accounts a ON a.account_no=t.account_no WHERE t.cls='DT' AND t.credit>0 AND t.tx_date BETWEEN ? AND ? "
+            "AND t.id NOT IN (SELECT tx_id FROM dep_match) ORDER BY t.tx_date, t.id", (d1, d2))]
+        has_stmt = con.execute("SELECT 1 FROM bank_tx LIMIT 1").fetchone() is not None
+        return render_template("deposits.html", stmt_open=stmt_open, has_stmt=has_stmt, rows=rows, d1=d1, d2=d2, allb=allb, edit=edit, args=a,
                                today=today(), bank=a.get("bank", ""), service=a.get("service", ""))
 
 
@@ -908,6 +955,7 @@ def statements():
                     try:
                         r = bank.import_statement(con, fs.read(), fs.filename)
                         results.append({"file": fs.filename, "ok": True, **r})
+                        bank.auto_match(con)
                     except Exception as ex:  # noqa: BLE001
                         results.append({"file": fs.filename, "ok": False, "err": str(ex)})
             elif act == "account":
@@ -926,6 +974,7 @@ def statements():
                         br = ledger.resolve_unit(con, unit) if unit else None
                         con.execute("UPDATE bank_tx SET cls=?, cls_manual=CASE WHEN cls IS NOT ? THEN 1 ELSE cls_manual END, "
                                     "erp_code=?, branch_code=?, note=? WHERE id=?", (v, v, unit, br, note, tid))
+                bank.auto_match(con)
                 flash("Đã lưu phân loại", "ok")
                 return redirect(request.full_path)
         accs = con.execute("SELECT a.*, COUNT(t.id) n, MIN(t.tx_date) dmin, MAX(t.tx_date) dmax, "

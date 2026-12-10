@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS bank_tx(
     note TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_btx ON bank_tx(tx_date, account_no);
+-- Ghép khoản nộp nhập tay <-> giao dịch sao kê doanh thu (1-1). manual=1: người dùng tự ghép (không tự gỡ)
+CREATE TABLE IF NOT EXISTS dep_match(
+    deposit_id INTEGER PRIMARY KEY,
+    tx_id INTEGER NOT NULL UNIQUE,
+    manual INTEGER NOT NULL DEFAULT 0
+);
+-- khoản nộp người dùng đã "bỏ ghép": không tự ghép lại
+CREATE TABLE IF NOT EXISTS dep_nomatch(deposit_id INTEGER PRIMARY KEY);
 """
 
 
@@ -244,28 +252,20 @@ def reconcile(con, d1, d2, tol_days=3):
 
     Ghép từng dòng: cùng ngân hàng, cùng số tiền (±0.01), lệch ngày ≤ tol_days (ưu tiên gần ngày nhất).
     """
-    from datetime import date as _d
+    auto_match(con, tol_days)
     deps = [dict(r) for r in con.execute(
-        "SELECT d.*, b.name bname FROM deposits d LEFT JOIN branches b ON b.code=d.branch_code "
-        "WHERE dep_date BETWEEN ? AND ? ORDER BY dep_date, id", (d1, d2))]
+        "SELECT d.*, b.name bname, m.tx_id FROM deposits d LEFT JOIN branches b ON b.code=d.branch_code "
+        "LEFT JOIN dep_match m ON m.deposit_id=d.id WHERE dep_date BETWEEN ? AND ? ORDER BY dep_date, id", (d1, d2))]
     txs = [dict(r) for r in con.execute(
         "SELECT t.*, a.bank, a.purpose FROM bank_tx t JOIN bank_accounts a ON a.account_no=t.account_no "
         "WHERE t.credit>0 AND t.tx_date BETWEEN ? AND ? ORDER BY t.tx_date, t.id", (d1, d2))]
     dt_tx = [t for t in txs if t["cls"] == "DT"]
-    used = set()
+    used = {r[0] for r in con.execute("SELECT tx_id FROM dep_match")}
+    tx_by_id = {r["id"]: dict(r) for r in con.execute(
+        "SELECT t.*, a.bank FROM bank_tx t JOIN bank_accounts a ON a.account_no=t.account_no WHERE t.id IN "
+        "(SELECT tx_id FROM dep_match)")}
     for dp in deps:
-        best = None
-        for t in dt_tx:
-            if t["id"] in used or t["bank"] != dp["bank"] or abs(t["credit"] - dp["amount"]) > 0.01:
-                continue
-            gap = abs((_d.fromisoformat(t["tx_date"]) - _d.fromisoformat(dp["dep_date"])).days)
-            if gap <= tol_days and (best is None or gap < best[0]):
-                best = (gap, t)
-        if best:
-            used.add(best[1]["id"])
-            dp["match"] = best[1]
-        else:
-            dp["match"] = None
+        dp["match"] = tx_by_id.get(dp["tx_id"])
     unmatched_tx = [t for t in dt_tx if t["id"] not in used]
     banks = sorted({d["bank"] for d in deps} | {t["bank"] for t in txs})
     by_bank = []
@@ -290,3 +290,51 @@ def reconcile(con, d1, d2, tol_days=3):
         x["vtl"] = sum(t["credit"] for t in txs if t["bank"] == x["bank"] and t["cls"] == "VTL")
     return {"by_bank": by_bank, "days": day_rows, "unmatched_dep": [d for d in deps if not d["match"]],
             "unmatched_tx": unmatched_tx, "pending": pending, "matched": [d for d in deps if d["match"]]}
+
+
+
+# ------------------------------------------------------------------ ghép nộp tay <-> sao kê
+def auto_match(con, tol_days=3):
+    """Tự ghép khoản nộp chưa ghép với giao dịch sao kê DOANH THU chưa ghép:
+    cùng ngân hàng, cùng số tiền (±0.01), lệch ngày ≤ tol_days, ưu tiên gần ngày nhất. Chỉ tiền về loại Doanh thu."""
+    from datetime import date as _d
+    # gỡ ghép tự động không còn hợp lệ (giao dịch đổi phân loại khỏi Doanh thu / khoản nộp bị sửa)
+    con.execute("DELETE FROM dep_match WHERE tx_id IN (SELECT id FROM bank_tx WHERE cls IS NOT 'DT') "
+                "OR deposit_id NOT IN (SELECT id FROM deposits)")
+    con.execute("DELETE FROM dep_match WHERE manual=0 AND deposit_id IN (SELECT m.deposit_id FROM dep_match m "
+                "JOIN deposits d ON d.id=m.deposit_id JOIN bank_tx t ON t.id=m.tx_id "
+                "JOIN bank_accounts a ON a.account_no=t.account_no WHERE a.bank<>d.bank OR ABS(t.credit-d.amount)>0.01)")
+    deps = con.execute("SELECT * FROM deposits WHERE id NOT IN (SELECT deposit_id FROM dep_match) "
+                       "AND id NOT IN (SELECT deposit_id FROM dep_nomatch) "
+                       "ORDER BY dep_date, id").fetchall()
+    txs = [dict(r) for r in con.execute(
+        "SELECT t.id, t.tx_date, t.credit, a.bank FROM bank_tx t JOIN bank_accounts a ON a.account_no=t.account_no "
+        "WHERE t.cls='DT' AND t.credit>0 AND t.id NOT IN (SELECT tx_id FROM dep_match)")]
+    n = 0
+    for dp in deps:
+        best = None
+        for t in txs:
+            if t.get("used") or t["bank"] != dp["bank"] or abs(t["credit"] - dp["amount"]) > 0.01:
+                continue
+            gap = abs((_d.fromisoformat(t["tx_date"]) - _d.fromisoformat(dp["dep_date"])).days)
+            if gap <= tol_days and (best is None or gap < best[0]):
+                best = (gap, t)
+        if best:
+            best[1]["used"] = True
+            con.execute("INSERT INTO dep_match(deposit_id, tx_id, manual) VALUES(?,?,0)", (dp["id"], best[1]["id"]))
+            n += 1
+    return n
+
+
+def candidates(con, dep_id, days=10):
+    """Giao dịch sao kê doanh thu chưa ghép, cùng ngân hàng, gần ngày khoản nộp — để ghép tay."""
+    d = con.execute("SELECT * FROM deposits WHERE id=?", (dep_id,)).fetchone()
+    if not d:
+        return []
+    rows = con.execute(
+        "SELECT t.id, t.tx_date, t.credit, t.description, t.note, t.account_no, a.bank FROM bank_tx t "
+        "JOIN bank_accounts a ON a.account_no=t.account_no WHERE t.cls='DT' AND t.credit>0 AND a.bank=? "
+        "AND t.id NOT IN (SELECT tx_id FROM dep_match) AND julianday(t.tx_date) BETWEEN julianday(?)-? AND julianday(?)+? "
+        "ORDER BY ABS(t.credit-?), ABS(julianday(t.tx_date)-julianday(?))",
+        (d["bank"], d["dep_date"], days, d["dep_date"], days, d["amount"], d["dep_date"])).fetchall()
+    return [dict(r) for r in rows][:30]

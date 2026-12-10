@@ -299,6 +299,18 @@ EN = {
     "Đã xóa": "Deleted", "số dư đầu kỳ": "opening balances",
     "Sửa số dư sai: nhập lại đúng dịch vụ + chi nhánh ở ô phía trên (ghi đè), hoặc nạp lại file Excel (ghi đè các dòng có trong file). Xóa: bấm \"xóa\" ở từng dòng, tích nhiều dòng, hoặc xóa toàn bộ rồi nạp lại.":
         "To fix a wrong balance: re-enter the same service + branch above (overwrites) or re-import the Excel file (overwrites rows in the file). To delete: click \"delete\" on a row, tick several rows, or delete all and re-import.",
+    "Sao kê NH": "Bank stmt", "Đã về NH (đã ghép)": "Received (matched)", "Chưa thấy trên sao kê": "Not on statement",
+    "chưa nạp sao kê": "no statement yet", "✓ Đã về ": "✓ Received ", " · ghép tay": " · manual", "Bỏ ghép": "Unmatch",
+    "✗ Chưa thấy": "✗ Not found", "Ghép": "Match", "Chọn giao dịch sao kê (Doanh thu, cùng ngân hàng, ±10 ngày)": "Pick a statement transaction (Revenue, same bank, ±10 days)",
+    "Đóng": "Close", "Chọn": "Pick", "Không có giao dịch doanh thu nào chưa ghép phù hợp.": "No suitable unmatched revenue transaction.",
+    "Đã ghép": "Matched", "Đã bỏ ghép – khoản này sẽ không tự ghép lại": "Unmatched – it will not be auto-matched again",
+    "Nhập khoản này": "Enter this one",
+    "Đã lấy từ sao kê: chọn đơn vị và dịch vụ rồi Enter — khoản nộp sẽ được ghép với giao dịch này": "Taken from the statement: choose unit and service then Enter — the deposit will be matched to this transaction",
+    "Tiền doanh thu đã về trên sao kê nhưng CHƯA nhập tay:": "Revenue received on statements but NOT entered manually:", "khoản –": "items –",
+    "(chỉ giao dịch phân loại Doanh thu, trong kỳ lọc)": "(Revenue-classified transactions only, within the filter period)",
+    "Chỉ ghép với giao dịch loại Doanh thu": "Only Revenue transactions can be matched",
+    "Cột": "Column", ": ✓ = khoản nộp đã thấy trên sao kê (tự ghép: cùng ngân hàng, cùng số tiền, lệch ≤3 ngày, chỉ tiền về loại Doanh thu); ✗ = chưa thấy → bấm Ghép để chọn tay.":
+        ": ✓ = deposit found on a statement (auto-match: same bank, same amount, ≤3 days apart, Revenue inflows only); ✗ = not found → click Match to pick manually.",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

@@ -26,7 +26,7 @@ kbd{background:#eee;border:1px solid #bbb;border-radius:3px;padding:0 4px;font-s
 </div>
 <datalist id="brl"></datalist>
 <div id="msg"></div>
-<div class="muted"><kbd>Enter</kbd> lưu · <kbd>Esc</kbd> hủy sửa · sau khi lưu con trỏ về ô Số tiền, giữ nguyên ngày/chi nhánh/ngân hàng/dịch vụ để nhập tiếp ·
+<div class="muted">Cột <b>Sao kê NH</b>: ✓ = khoản nộp đã thấy trên sao kê (tự ghép: cùng ngân hàng, cùng số tiền, lệch ≤3 ngày, chỉ tiền về loại Doanh thu); ✗ = chưa thấy → bấm Ghép để chọn tay. <br><kbd>Enter</kbd> lưu · <kbd>Esc</kbd> hủy sửa · sau khi lưu con trỏ về ô Số tiền, giữ nguyên ngày/chi nhánh/ngân hàng/dịch vụ để nhập tiếp ·
 nút <b>Chép</b> ở mỗi dòng: lấy lại chi nhánh, ngân hàng, dịch vụ, ghi chú — chỉ cần sửa ngày và số tiền ·
 chi nhánh chỉ hiện các đơn vị đang BẬT cho dịch vụ (<a href="/chi-nhanh#cfg">cấu hình</a>) ·
 <a href="#" onclick="document.getElementById('bulk').open=true;return false">Nhập nhiều dòng / dán từ Excel</a></div>
@@ -45,17 +45,21 @@ chi nhánh chỉ hiện các đơn vị đang BẬT cho dịch vụ (<a href="/c
 <label>Đơn vị (ERP)<select name="f_branch"><option value="">Tất cả</option>{% for b in allb %}<option value="{{b.code}}" {{'selected' if args.f_branch==b.code}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></label>
 <label>Dịch vụ<select name="f_service"><option value="">Tất cả</option>{% for x in SERVICES %}<option {{'selected' if args.f_service==x}}>{{x}}</option>{% endfor %}</select></label>
 <label>Ngân hàng<select name="f_bank"><option value="">Tất cả</option>{% for x in BANKS %}<option {{'selected' if args.f_bank==x}}>{{x}}</option>{% endfor %}</select></label>
+<label>Sao kê NH<select name="f_match"><option value="">Tất cả</option><option value="yes" {{'selected' if args.f_match=='yes'}}>Đã về NH (đã ghép)</option><option value="no" {{'selected' if args.f_match=='no'}}>Chưa thấy trên sao kê</option></select></label>
 <label>Tìm (ghi chú, số tiền…)<input name="q" value="{{args.q or ''}}"></label>
 <button>Lọc</button>
 <a class="btn g" href="?d1={{today}}&d2={{today}}">Hôm nay</a>
 <a class="btn g" href="?d1={{d1[:8]}}01&d2={{today}}">Tháng này</a>
 </form>
 <div class="sumbox" id="sums"></div>
-<table id="tbl"><thead><tr><th>Ngày</th><th>Đơn vị (ERP)</th><th class="n">Số tiền</th><th>Ngân hàng</th><th>Dịch vụ</th><th>Ghi chú</th><th>Nhập lúc</th><th></th></tr></thead><tbody></tbody>
-<tfoot><tr class="tot"><td colspan="2">Tổng (<span id="cnt">0</span> khoản)</td><td class="n" id="tot"></td><td colspan="5"></td></tr></tfoot></table>
+<table id="tbl"><thead><tr><th>Ngày</th><th>Đơn vị (ERP)</th><th class="n">Số tiền</th><th>Ngân hàng</th><th>Dịch vụ</th><th>Ghi chú</th><th>Sao kê NH</th><th>Nhập lúc</th><th></th></tr></thead><tbody></tbody>
+<tfoot><tr class="tot"><td colspan="2">Tổng (<span id="cnt">0</span> khoản)</td><td class="n" id="tot"></td><td colspan="6"></td></tr></tfoot></table>
 
+{% if has_stmt %}<details class="card" {{'open' if stmt_open}} style="margin-top:12px"><summary><b>Tiền doanh thu đã về trên sao kê nhưng CHƯA nhập tay: <span id="stmt_n"></span> khoản – <span id="stmt_t"></span></b> <span class="muted">(chỉ giao dịch phân loại Doanh thu, trong kỳ lọc)</span></summary>
+<table><thead><tr><th>Ngày</th><th>Ngân hàng / TK</th><th class="n">Số tiền</th><th>Diễn giải</th><th></th></tr></thead><tbody id="stmt"></tbody></table></details>{% endif %}
+<div id="pickbox" class="card" style="display:none;position:absolute;left:30px;right:30px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.25)"></div>
 <script>
-var BR={{allb|tojson}}, ROWS={{rows|tojson}}, D1="{{d1}}", D2="{{d2}}", EDIT={{edit|tojson}};
+var FROMTX=null, HAS_STMT={{'true' if has_stmt else 'false'}}, STMT={{stmt_open|tojson}}, BR={{allb|tojson}}, ROWS={{rows|tojson}}, D1="{{d1}}", D2="{{d2}}", EDIT={{edit|tojson}};
 var $=function(i){return document.getElementById(i)};
 var fmt=function(v){return Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
@@ -65,8 +69,23 @@ function findBr(v){v=(v||'').trim().toLowerCase();if(!v)return null;var c=v.spli
  var x=BR.find(function(b){return b.code.toLowerCase()==c});if(x)return x;
  var m=BR.filter(function(b){return b.name.toLowerCase().indexOf(v)>=0||b.code.toLowerCase().indexOf(v)>=0});return m.length==1?m[0]:null;}
 function showBr(){var b=findBr($('f_branch').value);$('bname').textContent=b?('✓ '+b.code+' - '+b.name+(b.branch!=b.code?'  (chi nhánh '+b.branch+')':'')):($('f_branch').value?'chưa xác định — gõ thêm hoặc chọn trong danh sách':'');}
-function rowHtml(r){return '<td>'+r.dep_date+'</td><td>'+esc(r.branch_code)+' - '+esc(r.bname)+'</td><td class="n">'+fmt(r.amount)+'</td><td>'+r.bank+'</td><td>'+r.service+'</td><td>'+esc(r.note)+'</td><td class="muted">'+(r.created_at||'')+'</td>'+
+function rowHtml(r){return '<td>'+r.dep_date+'</td><td>'+esc(r.branch_code)+' - '+esc(r.bname)+'</td><td class="n">'+fmt(r.amount)+'</td><td>'+r.bank+'</td><td>'+r.service+'</td><td>'+esc(r.note)+'</td><td>'+mcell(r)+'</td><td class="muted">'+(r.created_at||'')+'</td>'+
  '<td class="acts"><button title="Chép sang ô nhập: chỉ sửa ngày & số tiền" onclick="copyRow('+r.id+')">Chép</button><button class="btn g" onclick="editRow('+r.id+')">Sửa</button><button class="del" onclick="delRow('+r.id+')">Xóa</button></td>';}
+function mcell(r){if(!HAS_STMT)return '<span class="muted">chưa nạp sao kê</span>';
+ if(r.tx_id)return '<span class="ok" title="'+esc(r.m_desc)+'">✓ Đã về '+r.m_date.slice(8)+'/'+r.m_date.slice(5,7)+'</span> <span class="muted">'+esc(r.m_acc)+(r.m_manual?' · ghép tay':'')+'</span> <button class="btn g" style="padding:1px 6px;font-size:11px" onclick="unmatch('+r.id+')">Bỏ ghép</button>';
+ return '<span class="bad">✗ Chưa thấy</span> <button style="padding:1px 6px;font-size:11px" onclick="pick('+r.id+',this)">Ghép</button>';}
+function pick(id,btn){fetch('/api/ghep/'+id).then(function(r){return r.json()}).then(function(j){var box=$('pickbox');
+ box.innerHTML='<b>Chọn giao dịch sao kê (Doanh thu, cùng ngân hàng, ±10 ngày)</b> <button class="btn g" onclick="this.parentNode.style.display=\'none\'">Đóng</button>'+
+ (j.items.length?'<table><tr><th>Ngày</th><th>TK</th><th class="n">Số tiền</th><th>Diễn giải</th><th></th></tr>'+j.items.map(function(t){return '<tr><td>'+t.tx_date+'</td><td>'+esc(t.bank+' '+t.account_no)+'</td><td class="n">'+fmt(t.credit)+'</td><td>'+esc(t.description)+(t.note?' – <i>'+esc(t.note)+'</i>':'')+'</td><td><button onclick="setMatch('+id+','+t.id+')">Chọn</button></td></tr>'}).join('')+'</table>':'<p class="muted">Không có giao dịch doanh thu nào chưa ghép phù hợp.</p>');
+ box.style.display='block';var rc=btn.getBoundingClientRect();box.style.top=(window.scrollY+rc.bottom+4)+'px';});}
+function setMatch(id,tx){fetch('/api/ghep',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deposit_id:id,tx_id:tx})}).then(function(r){return r.json()}).then(function(j){
+ if(!j.ok){msg(j.error,'err');return;}$('pickbox').style.display='none';upsert(j.row);STMT=STMT.filter(function(t){return t.id!=tx});render();renderStmt();msg('Đã ghép','ok');});}
+function unmatch(id){fetch('/api/ghep',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deposit_id:id,tx_id:null})}).then(function(r){return r.json()}).then(function(j){upsert(j.row);render();msg('Đã bỏ ghép – khoản này sẽ không tự ghép lại','ok');location.reload();});}
+function renderStmt(){var b=$('stmt');if(!b)return;var t=0;STMT.forEach(function(x){t+=x.credit});$('stmt_n').textContent=STMT.length;$('stmt_t').textContent=fmt(t);
+ b.innerHTML=STMT.map(function(x){return '<tr><td>'+x.tx_date+'</td><td>'+esc(x.bank)+' <span class="muted">'+esc(x.account_no)+'</span></td><td class="n">'+fmt(x.credit)+'</td><td>'+esc(x.description)+(x.erp_code?' <b>['+esc(x.erp_code)+']</b>':'')+(x.note?' – <i>'+esc(x.note)+'</i>':'')+'</td><td><button onclick="fromTx('+x.id+')">Nhập khoản này</button></td></tr>'}).join('');}
+function fromTx(id){var x=STMT.find(function(t){return t.id==id});resetForm();$('f_date').value=x.tx_date;$('f_amount').value=x.credit;$('f_bank').value=x.bank;
+ $('f_note').value=(x.note||x.description||'').slice(0,120);FROMTX=id;if(x.erp_code){var u=BR.find(function(b){return b.code==x.erp_code});if(u)$('f_branch').value=u.code+' - '+u.name;}fillBr();window.scrollTo(0,0);
+ msg('Đã lấy từ sao kê: chọn đơn vị và dịch vụ rồi Enter — khoản nộp sẽ được ghép với giao dịch này','ok');$('f_branch').focus();}
 function render(){var tb=document.querySelector('#tbl tbody');tb.innerHTML='';var t=0,by={};
  ROWS.forEach(function(r){var tr=document.createElement('tr');tr.id='r'+r.id;tr.innerHTML=rowHtml(r);if(r._new)tr.className='new';tb.appendChild(tr);t+=r.amount;var k=r.service+' · '+r.bank;by[k]=(by[k]||0)+r.amount;});
  $('tot').textContent=fmt(t);$('cnt').textContent=ROWS.length;
@@ -86,10 +105,11 @@ function upsert(row){row._new=true;var i=ROWS.findIndex(function(x){return x.id=
  if(i>=0)ROWS[i]=row;else if(row.dep_date>=D1&&row.dep_date<=D2)ROWS.unshift(row);}
 function save(){var b=findBr($('f_branch').value);if(!b){msg('Chưa chọn đúng chi nhánh','err');$('f_branch').focus();return;}
  if(!$('f_amount').value.trim()){msg('Chưa nhập số tiền','err');$('f_amount').focus();return;}
- var it={id:$('f_id').value||null,dep_date:$('f_date').value,branch_code:b.branch,amount:$('f_amount').value,bank:$('f_bank').value,service:$('f_service').value,note:$('f_note').value};
+ var it={tx_id:FROMTX,id:$('f_id').value||null,dep_date:$('f_date').value,branch_code:b.branch,amount:$('f_amount').value,bank:$('f_bank').value,service:$('f_service').value,note:$('f_note').value};
  $('b_save').disabled=true;
  post(it).then(function(res){$('b_save').disabled=false;var r=res.results[0];
   if(!r.ok){msg('LỖI: '+r.error,'err');return;}
+  if(FROMTX){STMT=STMT.filter(function(t){return t.id!=FROMTX});FROMTX=null;renderStmt();}
   upsert(r.row);render();msg((it.id?'Đã sửa ':'Đã lưu ')+fmt(r.row.amount)+' · '+(r.row.erp||r.row.branch_code)+' · '+r.row.bank+' · '+r.row.service+' · '+r.row.dep_date,'ok');
   var wasEdit=!!it.id;resetForm(true);if(wasEdit){$('f_note').value='';}
   localStorage.setItem('dep_last',JSON.stringify({bank:it.bank,service:it.service}));$('f_amount').focus();})
@@ -106,6 +126,6 @@ document.addEventListener('keydown',function(e){if(e.target.closest&&e.target.cl
 $('f_service').addEventListener('change',fillBr);$('f_branch').addEventListener('input',showBr);
 $('f_branch').addEventListener('change',function(){var b=findBr(this.value);if(b){this.value=b.code+' - '+b.name;showBr();$('f_amount').focus();}});
 var last=JSON.parse(localStorage.getItem('dep_last')||'{}');if(!"{{bank}}"&&last.bank)$('f_bank').value=last.bank;if(!"{{service}}"&&last.service)$('f_service').value=last.service;
-fillBr();render();if(EDIT){ROWS.find(function(x){return x.id==EDIT.id})||ROWS.unshift(EDIT);render();editRow(EDIT.id);}else $('f_branch').focus();
+fillBr();render();renderStmt();if(EDIT){ROWS.find(function(x){return x.id==EDIT.id})||ROWS.unshift(EDIT);render();editRow(EDIT.id);}else $('f_branch').focus();
 </script>
 {% endblock %}
