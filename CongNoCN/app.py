@@ -221,7 +221,7 @@ def _parse_time(v):
 
 
 def _dep_row(con, i):
-    r = con.execute("SELECT d.*, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
+    r = con.execute("SELECT d.*, (SELECT COALESCE(SUM(pm.amount),0) FROM pay_match pm WHERE pm.deposit_id=d.id) applied, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id) n_inv, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
                     "t.tx_date m_date, t.account_no m_acc, t.description m_desc FROM deposits d "
                     "LEFT JOIN branches b ON b.code=d.branch_code LEFT JOIN erp_objects e ON e.code=b.erp_code "
                     "LEFT JOIN dep_match m ON m.deposit_id=d.id LEFT JOIN bank_tx t ON t.id=m.tx_id "
@@ -299,7 +299,7 @@ def deposits():
             d2 = a.get("d2") or today()
         import bank
         bank.auto_match(con)
-        sql = ("SELECT d.*, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
+        sql = ("SELECT d.*, (SELECT COALESCE(SUM(pm.amount),0) FROM pay_match pm WHERE pm.deposit_id=d.id) applied, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id) n_inv, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
                "t.tx_date m_date, t.account_no m_acc, t.description m_desc FROM deposits d "
                "LEFT JOIN branches b ON b.code=d.branch_code LEFT JOIN erp_objects e ON e.code=b.erp_code "
                "LEFT JOIN dep_match m ON m.deposit_id=d.id LEFT JOIN bank_tx t ON t.id=m.tx_id "

@@ -378,6 +378,11 @@ EN = {
     "Tìm KH / HĐ / hợp đồng / địa chỉ": "Search customer / invoice / contract / address", "Xóa lọc": "Clear filters",
     "Tích tất cả đang hiện": "Tick all shown", "Tích tất cả hóa đơn đang hiện (theo thứ tự ngày)": "Tick all invoices shown (by date)",
     "Đang hiện 500 dòng đầu — lọc thêm để thu hẹp.": "Showing the first 500 rows — filter to narrow down.",
+    "chưa gạch HĐ nào · còn ": "no invoice applied · remaining ", "đã gạch ": "applied ", " HĐ)": " inv.)", "còn dư ": "remaining ",
+    "hết": "fully used", "Chưa tích hóa đơn nào": "No invoice ticked",
+    "không có hóa đơn Payment nào còn nợ. Hóa đơn được gắn chi nhánh theo": "has no outstanding Payment invoices. Invoices belong to a branch by their",
+    "user gạch nợ": "collector user", "(Cấu hình → Mapping Payment) — kiểm tra user của các hóa đơn có đang map vào": "(Settings → Payment mapping) — check whether the invoices' users are mapped to",
+    "không, hoặc khoản nộp đang chọn sai đơn vị.": ", or whether the deposit has the wrong unit.",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",
