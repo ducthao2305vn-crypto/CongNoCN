@@ -388,6 +388,8 @@ EN = {
     "(dòng đã chọn hiện lên đầu).": "(selected rows move to the top).", "Hóa đơn đã gạch bằng khoản nộp này (": "Invoices paid by this deposit (",
     "Hóa đơn còn nợ của chi nhánh: hiện ": "Outstanding invoices of the branch: showing ",
     "Đang ghi nhận…": "Applying…", "Đang tải hóa đơn…": "Loading invoices…",
+    "Ghi chú phần chưa gạch": "Note on unapplied amount", "Lưu ghi chú": "Save note", "Đã lưu ghi chú": "Note saved",
+    "VD: còn 440 chờ KH nghiệm thu HĐ 00045/BC19 tháng 12; KH trả trước…": "e.g. 440 waiting for customer acceptance of contract 00045/BC19 (Dec); prepayment…",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

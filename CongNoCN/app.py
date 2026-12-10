@@ -916,6 +916,16 @@ def api_pay_dep_alloc(dep_id):
             + (f"; còn dư {remain:,.2f}" if remain > 0.005 else "; khoản nộp đã dùng hết"), **st}
 
 
+@app.post("/api/pay-dep/<int:dep_id>/note")
+def api_pay_dep_note(dep_id):
+    """Ghi chú phần tiền chưa gạch của khoản nộp Payment (vd: khách chưa nghiệm thu HĐ nào)."""
+    note = (request.get_json(force=True).get("note") or "").strip()
+    with db.connect() as con:
+        con.execute("UPDATE deposits SET pend_note=? WHERE id=?", (note or None, dep_id))
+        st = _dep_state(con, dep_id)
+    return {"msg": "Đã lưu ghi chú", **st}
+
+
 @app.delete("/api/pay-dep/<int:dep_id>/<path:inv>")
 def api_pay_dep_unalloc(dep_id, inv):
     with db.connect() as con:

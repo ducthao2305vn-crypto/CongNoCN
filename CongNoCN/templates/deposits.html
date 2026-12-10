@@ -73,9 +73,9 @@ function findBr(v){v=(v||'').trim().toLowerCase();if(!v)return null;var c=v.spli
 function showBr(){var b=findBr($('f_branch').value);$('bname').textContent=b?('✓ '+b.code+' - '+b.name+(b.branch!=b.code?'  (chi nhánh '+b.branch+')':'')):($('f_branch').value?'chưa xác định — gõ thêm hoặc chọn trong danh sách':'');}
 function rowHtml(r){return '<td>'+r.dep_date+(r.dep_time?' <b>'+r.dep_time+'</b>':'')+'</td><td>'+esc(r.branch_code)+' - '+esc(r.bname)+'</td><td class="n">'+fmt(r.amount)+'</td><td>'+r.bank+'</td><td>'+r.service+'</td><td>'+esc(r.note)+pcell(r)+'</td><td>'+mcell(r)+'</td><td class="muted">'+(r.created_at||'')+'</td>'+
  '<td class="acts">'+(r.service=='PAYMENT'?'<button style="background:#8e44ad" title="Chọn hóa đơn được gạch bằng khoản nộp này" onclick="payInv('+r.id+')">Gạch HĐ</button>':'')+'<button title="Chép sang ô nhập: chỉ sửa ngày & số tiền" onclick="copyRow('+r.id+')">Chép</button><button class="btn g" onclick="editRow('+r.id+')">Sửa</button><button class="del" onclick="delRow('+r.id+')">Xóa</button></td>';}
-function pcell(r){if(r.service!='PAYMENT')return '';var ap=r.applied||0,rest=r.amount-ap;
- if(ap<0.005)return '<div class="bad" style="font-size:12px">chưa gạch HĐ nào · còn '+fmt(rest)+'</div>';
- return '<div style="font-size:12px"><span class="ok">đã gạch '+fmt(ap)+' ('+r.n_inv+' HĐ)</span> · '+(rest>0.005?'<span style="color:#d68910">còn dư '+fmt(rest)+'</span>':'<span class="ok">hết</span>')+'</div>';}
+function pcell(r){if(r.service!='PAYMENT')return '';var ap=r.applied||0,rest=r.amount-ap,pn=r.pend_note?'<div style="font-size:12px;color:#8e44ad">📝 '+esc(r.pend_note)+'</div>':'';
+ if(ap<0.005)return '<div class="bad" style="font-size:12px">chưa gạch HĐ nào · còn '+fmt(rest)+'</div>'+pn;
+ return '<div style="font-size:12px"><span class="ok">đã gạch '+fmt(ap)+' ('+r.n_inv+' HĐ)</span> · '+(rest>0.005?'<span style="color:#d68910">còn dư '+fmt(rest)+'</span>':'<span class="ok">hết</span>')+'</div>'+pn;}
 function mcell(r){if(!HAS_STMT)return '<span class="muted">chưa nạp sao kê</span>';
  if(r.tx_id)return '<span class="ok" title="'+esc(r.m_desc)+'">✓ Đã về '+r.m_date.slice(8)+'/'+r.m_date.slice(5,7)+'</span> <span class="muted">'+esc(r.m_acc)+(r.m_manual?' · ghép tay':'')+'</span> <button class="btn g" style="padding:1px 6px;font-size:11px" onclick="unmatch('+r.id+')">Bỏ ghép</button>';
  return '<span class="bad">✗ Chưa thấy</span> <button style="padding:1px 6px;font-size:11px" onclick="pick('+r.id+',this)">Ghép</button>';}
@@ -119,13 +119,18 @@ function buildPay(){var b=$('paybox');
  $('pf_none').onclick=function(){PSEL=[];drawList();};
  $('p_body').addEventListener('click',function(e){var tr=e.target.closest('tr[data-no]');if(!tr)return;tgPay(tr.dataset.no);});
  drawHead('');drawList();setTimeout(function(){$('pf_acc').focus()},50);}
+function savePNote(){fetch('/api/pay-dep/'+PB.id+'/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note:$('p_pnote').value})}).then(function(r){return r.json()}).then(function(j){afterPay(j,true);});}
 function closePay(){$('paybox').style.display='none';}
 function drawHead(note){var d=PB.dep;
  $('p_head').innerHTML='<p style="margin:6px 0"><b>'+d.dep_date+' · '+esc(d.branch_code)+' · '+d.bank+'</b> · số tiền <b>'+fmt(d.amount)+'</b> · <span class="ok">còn chưa gạch <b>'+fmt(d.remain)+'</b></span>'+(d.note?' · <i>'+esc(d.note)+'</i>':'')+'</p>'+
+  '<div style="display:flex;gap:6px;align-items:center;margin:4px 0 6px"><label style="font-size:12px;color:#555">Ghi chú phần chưa gạch</label>'+
+  '<input id="p_pnote" style="flex:1" value="'+esc(d.pend_note||'')+'" placeholder="VD: còn 440 chờ KH nghiệm thu HĐ 00045/BC19 tháng 12; KH trả trước…">'+
+  '<button class="btn g" id="p_pnote_save">Lưu ghi chú</button></div>'+
   (PB.invoices.length?'':'<div class="flash err">Chi nhánh '+esc(d.branch_code)+' không có hóa đơn Payment nào còn nợ. Hóa đơn được gắn chi nhánh theo <b>user gạch nợ</b> (Cấu hình → Mapping Payment) — kiểm tra user của các hóa đơn có đang map vào '+esc(d.branch_code)+' không, hoặc khoản nộp đang chọn sai đơn vị.</div>');
  $('p_msg').innerHTML=note?'<div class="flash ok">'+esc(note)+'</div>':'';
  $('p_done').innerHTML=PB.done.length?'<details '+(PB.done.length<=8?'open':'')+'><summary><b>Hóa đơn đã gạch bằng khoản nộp này ('+PB.done.length+' – '+fmt(PB.done.reduce(function(a,x){return a+x.amount},0))+')</b></summary><table style="font-size:13px"><tr><th>Ngày gạch nợ</th><th>Hợp đồng</th><th>Khách hàng</th><th>Số HĐ</th><th class="n">Giá trị HĐ</th><th class="n">Đã gạch</th><th></th></tr>'+
   PB.done.map(function(x){return '<tr><td>'+(x.pay_date||'')+'</td><td>'+esc(x.contract)+'</td><td>'+esc(x.customer)+'</td><td>'+esc(x.invoice_no)+'</td><td class="n">'+fmt(x.inv_amount||0)+'</td><td class="n ok">'+fmt(x.amount)+'</td><td><button class="del" data-un="'+esc(x.invoice_no)+'">bỏ</button></td></tr>'}).join('')+'</table></details>':'';
+ $('p_pnote_save').onclick=savePNote;$('p_pnote').onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();savePNote();}};
  $('p_done').querySelectorAll('button[data-un]').forEach(function(bt){bt.onclick=function(){unPay(bt.dataset.un)}});}
 function drawList(){var d=PB.dep,rem=d.remain,sel=0,pre={};
  PSEL.forEach(function(no){var x=PB.invoices.find(function(i){return i.invoice_no==no});if(!x)return;var a=Math.min(Math.max(rem,0),x.left);rem-=a;sel+=x.left;pre[no]=a;});
@@ -147,7 +152,7 @@ function drawList(){var d=PB.dep,rem=d.remain,sel=0,pre={};
   (on?(a<=0.005?'<span class="bad">hết tiền</span>':(a<x.left-0.005?'<span style="color:#d68910">1 phần '+fmt(a)+'</span>':'<span class="ok">đủ '+fmt(a)+'</span>')):'')+'</td></tr>'}).join('')||'<tr><td colspan="11" class="muted">Không có hóa đơn phù hợp bộ lọc.</td></tr>';
  $('p_more').textContent=list.length>500?'Đang hiện 500 dòng đầu — lọc thêm để thu hẹp.':'';}
 function tgPay(no){var i=PSEL.indexOf(no);if(i>=0)PSEL.splice(i,1);else PSEL.push(no);drawList();}
-function syncRow(){var r=ROWS.find(function(x){return x.id==PB.id});if(r&&PB.dep){r.applied=PB.dep.amount-PB.dep.remain;r.n_inv=PB.done.length;render();}}
+function syncRow(){var r=ROWS.find(function(x){return x.id==PB.id});if(r&&PB.dep){r.applied=PB.dep.amount-PB.dep.remain;r.n_inv=PB.done.length;r.pend_note=PB.dep.pend_note;render();}}
 function afterPay(j,keep){var id=PB.id;PB=j;PB.id=id;if(!keep)PSEL=[];syncRow();drawHead(j.msg||j.error);drawList();}
 function doPay(){if(!PSEL.length){alert('Chưa tích hóa đơn nào');return;}$('p_go').disabled=true;$('p_go').textContent='Đang ghi nhận…';
  fetch('/api/pay-dep/'+PB.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invoices:PSEL})}).then(function(r){return r.json()}).then(function(j){afterPay(j);$('paybox').scrollTop=0;});}

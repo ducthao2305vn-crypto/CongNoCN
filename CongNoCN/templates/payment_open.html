@@ -22,7 +22,7 @@
 <div class="card" style="position:sticky;bottom:0"><div class="inline" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
 <b>Đã chọn: <span id="sel">0</span> HĐ – <span id="selv">0.00</span></b>
 <label>Lấy tiền từ<select name="dep_id" id="dep_id" onchange="sm()" style="max-width:420px"><option value="">Tạo khoản nộp mới = tổng HĐ đã chọn</option>
-{% for d in pdeps %}<option value="{{d.id}}" data-remain="{{d.remain}}">Khoản nộp {{d.dep_date}} · {{d.bank}} · {{d.amount|m}} · còn {{d.remain|m}}{% if d.note %} · {{d.note[:30]}}{% endif %}</option>{% endfor %}</select></label>
+{% for d in pdeps %}<option value="{{d.id}}" data-remain="{{d.remain}}">Khoản nộp {{d.dep_date}} · {{d.bank}} · {{d.amount|m}} · còn {{d.remain|m}}{% if d.note %} · {{d.note[:30]}}{% endif %}{% if d.pend_note %} · 📝 {{d.pend_note[:40]}}{% endif %}</option>{% endfor %}</select></label>
 <span id="newdep" style="display:contents"><label>Ngày khách CK<input type="date" name="dep_date" value="{{today}}"></label>
 <label>Ngân hàng<select name="bank">{% for x in BANKS %}<option>{{x}}</option>{% endfor %}</select></label>
 <label>Ghi chú<input name="note" style="width:180px"></label></span>

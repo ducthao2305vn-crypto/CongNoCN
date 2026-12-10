@@ -188,6 +188,8 @@ def init_db():
                 INSERT INTO pay_match(invoice_no, deposit_id, amount, mode) SELECT invoice_no, deposit_id, amount, 'new' FROM pay_match_old;
                 DROP TABLE pay_match_old;""")
         dcols = [r[1] for r in con.execute("PRAGMA table_info(deposits)")]
+        if "pend_note" not in dcols:      # ghi chú phần tiền Payment chưa gạch (vd: KH chưa nghiệm thu)
+            con.execute("ALTER TABLE deposits ADD COLUMN pend_note TEXT")
         if "reserved" not in dcols:       # khoản nộp PAYMENT dùng để phân bổ tay cho HĐ: số dư giữ lại, không FIFO
             con.execute("ALTER TABLE deposits ADD COLUMN reserved INTEGER NOT NULL DEFAULT 0")
         if "dep_time" not in dcols:       # giờ nộp (HH:MM) để kiểm tra mốc 10h
