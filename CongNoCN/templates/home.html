@@ -30,7 +30,7 @@
 <div class="chart"><h4>Payment – Tuổi nợ cước chờ chuyển khoản</h4><div class="sub">tính đến {{d2}}, USD</div><div id="c6"></div></div>
 </div></div>
 <script>
-(function(){var C={{charts|tojson}},S1='#257de0',S2='#f47230';
+(function(){var C={{charts|tojson}},S1='#155EEF',S2='#FA4700';
 var L1=C.bccs.map(function(x){return x.day});
 vBars('c1',L1,[{name:'Doanh thu',color:S1,values:C.bccs.map(function(x){return x.rev})},{name:'Đã nộp',color:S2,values:C.bccs.map(function(x){return x.dep})}]);
 vLine('c2',L1,[{name:'BCCS',color:S1,values:C.bccs.map(function(x){return x.bal})},{name:'Payment',color:S2,values:C.pay.map(function(x){return x.bal})}]);

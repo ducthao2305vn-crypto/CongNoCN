@@ -1,36 +1,70 @@
 <!doctype html><html lang="{{ 'vi' if LANG=='vi' else 'en' }}"><head><meta charset="utf-8"><title>CongNoCN - Công nợ chi nhánh</title>
 <style>
-body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f4f6f8;color:#222;font-size:14px}
-nav{background:#1f3b57;padding:0 16px;display:flex;gap:4px;flex-wrap:wrap}
-nav a{color:#fff;text-decoration:none;padding:12px 10px;display:inline-block}
-nav a:hover,nav a.on{background:#2d5a85}
+/* ===== TLM Design System (Telemor) — áp dụng toàn ứng dụng =====
+   Brand-500 #FA4700 chỉ cho phần tử quan trọng (nút chính, mục đang chọn, số cảnh báo); nền dùng Gray / Brand-25/50. */
+:root{--brand:#FA4700;--brand25:#FFFAF7;--brand50:#FFF4ED;--brand100:#FFE6D6;--brand600:#D63600;--brand700:#A62900;--navy:#001A79;
+--g25:#FDFDFD;--g50:#FAFAFA;--g100:#F5F5F5;--g200:#E9EAEB;--g300:#D5D7DA;--g400:#A4A7AE;--g500:#717680;--g600:#535862;--g700:#414651;--g900:#181D27;
+--err:#D92D20;--err50:#FEF3F2;--ok:#067647;--ok50:#ECFDF3;--warn:#A15C07;--warn50:#FFFAEB;--blue:#155EEF;
+--shadow:0 1px 2px rgba(10,13,18,.05);--shadow-md:0 4px 8px -2px rgba(10,13,18,.1),0 2px 4px -2px rgba(10,13,18,.06)}
+body{font-family:"Museo Sans","MuseoSans",Inter,"Segoe UI",Arial,sans-serif;margin:0;background:var(--g50);color:var(--g900);font-size:14px;line-height:1.45}
+a{color:var(--blue)}
+nav{background:#fff;border-bottom:1px solid var(--g200);padding:0 20px;display:flex;gap:2px;flex-wrap:wrap;align-items:center;box-shadow:var(--shadow);position:relative;z-index:40}
+nav::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--brand)}
+nav a{color:var(--g700);text-decoration:none;padding:16px 12px 14px;display:inline-block;font-weight:600;border-bottom:2px solid transparent}
+nav a:hover{color:var(--g900);background:var(--g50)}
+nav a.on{color:var(--brand700);border-bottom-color:var(--brand)}
+nav a.logo{padding:8px 14px 6px 0;border:none}nav a.logo:hover{background:none}nav a.logo img{height:30px;display:block}
 nav .dd{position:relative;display:inline-block}
-nav .ddh{color:#fff;padding:12px 12px;display:inline-block;cursor:pointer;user-select:none}
-nav .dd.on>.ddh,nav .dd:hover>.ddh,nav .dd.open>.ddh{background:#2d5a85}
-nav .ddm{display:none;position:absolute;left:0;top:100%;background:#1f3b57;min-width:230px;z-index:50;box-shadow:0 6px 16px rgba(0,0,0,.25);border-radius:0 0 6px 6px}
+nav .ddh{color:var(--g700);padding:16px 12px 14px;display:inline-block;cursor:pointer;user-select:none;font-weight:600;border-bottom:2px solid transparent}
+nav .dd:hover>.ddh,nav .dd.open>.ddh{background:var(--g50);color:var(--g900)}
+nav .dd.on>.ddh{color:var(--brand700);border-bottom-color:var(--brand)}
+nav .ddm{display:none;position:absolute;left:0;top:100%;background:#fff;min-width:250px;z-index:50;box-shadow:var(--shadow-md);border:1px solid var(--g200);border-radius:10px;padding:6px}
 nav .dd:hover .ddm,nav .dd.open .ddm,nav .dd:focus-within .ddm{display:block}
-nav .ddm a{display:block;padding:10px 16px;white-space:nowrap}
-nav{align-items:center}nav .grp{color:#9fb6cc;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:0 4px 0 8px}nav .sep{border-left:1px solid #4a6a8a;height:22px;margin:0 4px}
-main{padding:16px 20px}
-h2{margin:6px 0 12px} h3{margin:18px 0 8px}
-table{border-collapse:collapse;background:#fff;width:100%;margin-bottom:12px}
-th,td{border:1px solid #d6dbe0;padding:5px 7px;text-align:left;vertical-align:top}
-th{background:#e8eef4;position:sticky;top:0}
-td.n,th.n{text-align:right;white-space:nowrap}
-tr.tot td{font-weight:bold;background:#eef3e8}
-.bad{color:#c0392b;font-weight:bold}.ok{color:#1e8449;font-weight:bold}
-.card{background:#fff;border:1px solid #d6dbe0;border-radius:6px;padding:12px 14px;margin-bottom:14px}
-form.inline{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
-form.inline label{display:flex;flex-direction:column;font-size:12px;color:#555}
-input,select,button{font-size:14px;padding:6px 8px;border:1px solid #aab4be;border-radius:4px}
-button,.btn{background:#1f6fb2;color:#fff;border:none;cursor:pointer;text-decoration:none;padding:7px 12px;border-radius:4px;display:inline-block}
-.btn.g{background:#6c7a89} button.del{background:#c0392b;padding:3px 8px}
-.flash{padding:8px 12px;margin-bottom:10px;border-radius:4px}.flash.ok{background:#dff0d8}.flash.err{background:#f8d7da}
-.muted{color:#777;font-size:12px} pre{background:#fff;padding:8px;border:1px solid #ddd}
+nav .ddm a{display:block;padding:9px 12px;white-space:nowrap;border:none;border-radius:6px;font-weight:500}
+nav .ddm a.on{background:var(--brand50);color:var(--brand700)}
+nav .grp{color:var(--g500);font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:0 4px 0 8px}nav .sep{border-left:1px solid var(--g200);height:22px;margin:0 4px}
+nav span a{color:var(--g700)!important;padding:4px!important;border:none!important}
+main{padding:20px 24px;max-width:1800px}
+h2{margin:4px 0 14px;font-size:24px;font-weight:700;color:var(--g900)} h3{margin:20px 0 10px;font-size:18px;font-weight:600;color:var(--g900)} h4{color:var(--g700)}
+table{border-collapse:separate;border-spacing:0;background:#fff;width:100%;margin-bottom:14px;border:1px solid var(--g200);border-radius:10px;box-shadow:var(--shadow)}
+th:first-child{border-top-left-radius:10px}th:last-child{border-top-right-radius:10px}
+th,td{border-bottom:1px solid var(--g200);padding:9px 12px;text-align:left;vertical-align:top}
+th{background:var(--g50);color:var(--g600);font-weight:600;font-size:12.5px;position:sticky;top:0}
+tr:last-child>td{border-bottom:none}
+tbody tr:hover>td,table tr:hover>td{background:var(--g25)}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.tot td{font-weight:700;background:var(--brand25);color:var(--g900);border-top:1px solid var(--g300)}
+.bad{color:var(--err);font-weight:600}.ok{color:var(--ok);font-weight:600}
+.card{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:16px 18px;margin-bottom:16px;box-shadow:var(--shadow)}
+form.inline,.inline{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+form.inline label,.inline label{display:flex;flex-direction:column;font-size:12.5px;color:var(--g700);font-weight:500;gap:5px}
+input,select,textarea{font-size:14px;padding:8px 11px;border:1px solid var(--g300);border-radius:8px;background:#fff;color:var(--g900);box-shadow:var(--shadow);font-family:inherit}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 4px rgba(250,71,0,.12)}
+input[type=checkbox]{box-shadow:none;accent-color:var(--brand);width:16px;height:16px;padding:0}
+button,.btn{font-size:14px;background:var(--brand);color:#fff;border:1px solid var(--brand);cursor:pointer;text-decoration:none;padding:8px 14px;border-radius:8px;display:inline-block;font-weight:600;box-shadow:var(--shadow);font-family:inherit}
+button:hover,.btn:hover{background:var(--brand600);border-color:var(--brand600)}
+button:focus-visible,.btn:focus-visible{outline:none;box-shadow:0 0 0 4px rgba(250,71,0,.24)}
+button:disabled{background:var(--g100);border-color:var(--g200);color:var(--g400);cursor:not-allowed;box-shadow:none}
+.btn.g,button.btn.g{background:#fff;color:var(--g700);border:1px solid var(--g300)}.btn.g:hover{background:var(--g50);color:var(--g900)}
+button.del{background:#fff;color:var(--err);border:1px solid #FDA29B;padding:4px 10px;font-size:12.5px}button.del:hover{background:var(--err50)}
+.acts button{padding:4px 9px;font-size:12px;background:#fff!important;color:var(--g700);border:1px solid var(--g300)!important}
+.acts button:hover{background:var(--g50)!important}.acts button[style]{color:var(--brand700)!important;border-color:var(--brand100)!important;background:var(--brand25)!important}
+.acts button.del{color:var(--err)!important;border-color:#FDA29B!important}
+.flash{padding:10px 14px;margin-bottom:12px;border-radius:10px;border:1px solid;font-weight:500}
+.flash.ok{background:var(--ok50);border-color:#ABEFC6;color:var(--ok)}.flash.err{background:var(--err50);border-color:#FECDCA;color:#B42318}
+.muted{color:var(--g500);font-size:12.5px} pre{background:#fff;padding:8px;border:1px solid var(--g200);border-radius:8px}
+kbd{background:var(--g100);border:1px solid var(--g300);border-radius:4px;padding:0 5px;font-size:11px}
+details>summary{cursor:pointer}
+.tabs{border-bottom:1px solid var(--g200)!important;gap:4px}
+.tabs a{background:none!important;color:var(--g600)!important;border-radius:0!important;border-bottom:2px solid transparent;font-weight:600;padding:10px 14px!important}
+.tabs a.on{color:var(--brand700)!important;border-bottom-color:var(--brand)}
+.kpi .card b{color:var(--g900)}
 table.noag .ag{display:none}
-tr.nv{display:none;background:#fbfcfd;font-size:13px;color:#444} table.shownv tr.nv{display:table-row}
+tr.nv{display:none;background:var(--g25);font-size:13px;color:var(--g700)} table.shownv tr.nv{display:table-row}
+tr.erp td{background:var(--g50)!important}
+.tag{border-radius:6px!important}
 </style></head><body>
-<nav><a href="/" style="font-weight:bold">CongNoCN</a>
+<nav><a href="/" class="logo" title="CongNoCN"><img src="/logo.png" alt="Telemor"></a><b style="color:var(--g900);margin-right:10px">CongNoCN</b>
 <a href="/" class="{{'on' if request.path=='/'}}">📊 Tổng quan</a>
 <a href="/nop-tien" class="{{'on' if request.path.startswith('/nop-tien')}}">💵 Nhập tiền nộp</a>
 <a href="/nhac-no" class="{{'on' if request.path.startswith('/nhac-no')}}">🔔 Nhắc nộp tiền</a>

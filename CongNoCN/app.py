@@ -65,6 +65,11 @@ def translate_response(resp):
     return resp
 
 
+@app.get("/logo.png")
+def logo():
+    return send_file(os.path.join(BASE, "fonts", "telemor_logo.png"), mimetype="image/png", max_age=86400)
+
+
 @app.get("/lang/<code>")
 def set_lang(code):
     db.set_setting("lang", "vi" if code == "vi" else "en")
