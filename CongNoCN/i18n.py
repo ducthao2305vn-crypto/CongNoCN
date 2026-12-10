@@ -388,6 +388,10 @@ EN = {
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",
 }
 
+# Bản dịch được chèn cả vào chuỗi JavaScript trong trang: dấu nháy đơn ' sẽ làm hỏng script
+# (vd. lỗi bảng Nhập tiền không hiện ở chế độ English) → luôn đổi sang dấu nháy cong ’ .
+EN = {k: (v if "'" in k else v.replace("'", "\u2019")) for k, v in EN.items()}
+
 # từ ngắn (≤ 4 ký tự) chỉ dịch khi đứng riêng
 _items = sorted(EN.items(), key=lambda kv: -len(kv[0]))
 _LONG = [(k, v) for k, v in _items if len(k) > 4]

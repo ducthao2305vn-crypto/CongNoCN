@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r CongNoCN/requirements.txt pyinstaller
+      - name: Kiểm tra trang + JavaScript (EN/VI) trước khi đóng gói
+        run: python tests/check_pages.py
       - name: EXE 1 file (portable)
         working-directory: CongNoCN
         run: pyinstaller --noconfirm --onefile --windowed --name CongNoCN-Portable --add-data "templates;templates" --add-data "fonts;fonts" desktop.py
