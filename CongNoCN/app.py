@@ -911,7 +911,7 @@ def api_pay_dep_alloc(dep_id):
             return {"error": "Khoản nộp đã dùng hết", **st}
         n, used, remain, partial, skipped = _alloc_deposit(con, st["dep"], inv_nos)
         st = _dep_state(con, dep_id)
-    return {"msg": f"Đã gạch {used:,.2f} cho {n} hóa đơn" + (" (hóa đơn cuối trả 1 phần)" if partial else "")
+    return {"msg": f"Đã gạch {used:,.2f} → {n} hóa đơn" + (" (hóa đơn cuối trả 1 phần)" if partial else "")
             + (f"; {skipped} hóa đơn chưa trả vì hết tiền" if skipped else "")
             + (f"; còn dư {remain:,.2f}" if remain > 0.005 else "; khoản nộp đã dùng hết"), **st}
 

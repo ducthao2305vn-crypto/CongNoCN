@@ -383,6 +383,11 @@ EN = {
     "không có hóa đơn Payment nào còn nợ. Hóa đơn được gắn chi nhánh theo": "has no outstanding Payment invoices. Invoices belong to a branch by their",
     "user gạch nợ": "collector user", "(Cấu hình → Mapping Payment) — kiểm tra user của các hóa đơn có đang map vào": "(Settings → Payment mapping) — check whether the invoices' users are mapped to",
     "không, hoặc khoản nộp đang chọn sai đơn vị.": ", or whether the deposit has the wrong unit.",
+    "Đóng (Esc)": "Close (Esc)", "Bỏ chọn hết": "Clear selection", "Không có hóa đơn phù hợp bộ lọc.": "No invoice matches the filters.",
+    "Bấm vào dòng để chọn / bỏ. Tiền trả theo": "Click a row to select / unselect. Money is applied in", "thứ tự bạn chọn": "the order you select",
+    "(dòng đã chọn hiện lên đầu).": "(selected rows move to the top).", "Hóa đơn đã gạch bằng khoản nộp này (": "Invoices paid by this deposit (",
+    "Hóa đơn còn nợ của chi nhánh: hiện ": "Outstanding invoices of the branch: showing ",
+    "Đang ghi nhận…": "Applying…", "Đang tải hóa đơn…": "Loading invoices…",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",
