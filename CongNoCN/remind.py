@@ -279,8 +279,71 @@ def text_payment(c, lang="vi"):
     return "\n".join(L)
 
 
-def png_payment(c, lang="vi"):
+def pay_by_day(c):
+    """Còn nợ theo từng ngày gạch nợ."""
+    g = {}
+    for r in c["part"] + c["none"]:
+        x = g.setdefault(r["pay_date"], {"day": r["pay_date"], "n": 0, "amount": 0.0, "paid": 0.0, "left": 0.0, "days": r["days"]})
+        x["n"] += 1
+        x["amount"] += r["amount"]
+        x["paid"] += r["paid"]
+        x["left"] += r["left"]
+    return sorted(g.values(), key=lambda x: x["day"])
+
+
+def pay_by_acc(c):
+    """Còn nợ theo từng tài khoản (mã KH)."""
+    g = {}
+    for r in c["part"] + c["none"]:
+        k = r["subscriber"] or r["contract"] or "?"
+        x = g.setdefault(k, {"acc": k, "customer": r["customer"], "n": 0, "left": 0.0, "paid": 0.0, "oldest": r["pay_date"],
+                              "days": r["days"], "staff": r["staff_code"]})
+        x["n"] += 1
+        x["left"] += r["left"]
+        x["paid"] += r["paid"]
+        if r["pay_date"] < x["oldest"]:
+            x["oldest"], x["days"] = r["pay_date"], r["days"]
+    return sorted(g.values(), key=lambda x: -x["left"])
+
+
+def _pay_kpis(c, T):
+    return [(T("Gạch 1 phần", "Partly paid"), money(c["part_left"]), "warn" if c["part_left"] > 0.005 else "good"),
+            (T("Chưa chuyển khoản", "Unpaid"), money(c["none_left"]), "bad" if c["none_left"] > 0.005 else "good"),
+            ((T("Nợ cũ trước kỳ", "Earlier than period"), money(c["old_left"]), "bad" if c["old_left"] > 0.005 else "good") if c["with_opening"]
+             else (T("Quá 30 ngày", "Over 30 days"), money(c["over30"]), "bad" if c["over30"] > 0.005 else "good"))]
+
+
+def png_payment(c, lang="vi", view="inv"):
+    """view: inv = từng hóa đơn (như cũ) · day = còn nợ theo từng ngày · acc = theo từng tài khoản."""
     T = (lambda vi, en: en) if lang == "en" else (lambda vi, en: vi)
+    sub = T(f"Kỳ gạch nợ {_period(c, T)}{' + nợ cũ' if c['with_opening'] else ''}  ·  đến {_dmy(c['asof'])}  ·  {c['n']} HĐ  ·  {money(c['part_left'] + c['none_left'])}",
+            f"Collected {_period(c, T)}{' + earlier' if c['with_opening'] else ''}  ·  as of {_dmy(c['asof'])}  ·  {c['n']} inv.  ·  {money(c['part_left'] + c['none_left'])}")
+    foot = T("Đề nghị trung tâm đôn đốc khách hàng chuyển khoản. Xin cảm ơn!", "Please follow up with customers for payment. Thank you!")
+    if view == "day":
+        days = pay_by_day(c)
+        rows = [(T(f"Ngày gạch nợ {_dmy(x['day'])}", f"Collected {_dmy(x['day'])}"),
+                 T(f"{x['n']} HĐ · giá trị {money(x['amount'])} · đã CK {money(x['paid'])} · {x['days']} ngày",
+                   f"{x['n']} inv. · amount {money(x['amount'])} · paid {money(x['paid'])} · {x['days']} days"),
+                 money(x["left"]), "bad" if x["days"] > 30 else ("warn" if x["paid"] > 0.005 else None)) for x in days[:45]]
+        if len(days) > 45:
+            rows.append((T(f"… và {len(days) - 45} ngày khác", f"… and {len(days) - 45} more days"), "", money(sum(x["left"] for x in days[45:])), "muted"))
+        secs = [{"title": T(f"Còn nợ theo từng ngày gạch nợ ({len(days)} ngày)", f"Outstanding by collection day ({len(days)} days)"),
+                 "right": money(c["part_left"] + c["none_left"]), "rows": rows or [(T("Không có", "None"), "", "", "good")]}]
+        return render(T("Nhắc thu tiền cước · theo ngày", "Bill collection · by day"), f"{c['code']} – {c['name']}", sub,
+                      _pay_kpis(c, T), secs, foot, lang)
+    if view == "acc":
+        accs = pay_by_acc(c)
+        rows = [(f"{x['acc']} · {x['customer'] or ''}",
+                 T(f"{x['n']} HĐ · nợ từ {_dmy(x['oldest'])} ({x['days']} ngày) · {x['staff']}" + (f" · đã CK {money(x['paid'])}" if x["paid"] > 0.005 else ""),
+                   f"{x['n']} inv. · since {_dmy(x['oldest'])} ({x['days']} days) · {x['staff']}" + (f" · paid {money(x['paid'])}" if x["paid"] > 0.005 else "")),
+                 money(x["left"]), "bad" if x["days"] > 30 else ("warn" if x["paid"] > 0.005 else None)) for x in accs[:c["max"] * 2]]
+        if len(accs) > c["max"] * 2:
+            rows.append((T(f"… và {len(accs) - c['max'] * 2} tài khoản khác (xem Excel)", f"… and {len(accs) - c['max'] * 2} more accounts (see Excel)"),
+                         "", money(sum(x["left"] for x in accs[c["max"] * 2:])), "muted"))
+        secs = [{"title": T(f"Còn nợ theo tài khoản ({len(accs)} tài khoản)", f"Outstanding by account ({len(accs)} accounts)"),
+                 "right": money(c["part_left"] + c["none_left"]), "rows": rows or [(T("Không có", "None"), "", "", "good")]}]
+        return render(T("Nhắc thu tiền cước · theo tài khoản", "Bill collection · by account"), f"{c['code']} – {c['name']}", sub,
+                      _pay_kpis(c, T), secs, foot, lang)
     secs = []
     for title, lst, tot, st in ((T("1. Hóa đơn khách mới chuyển 1 phần", "1. Partly paid invoices"), c["part"], c["part_left"], "warn"),
                                 (T("2. Hóa đơn khách chưa chuyển khoản", "2. Unpaid invoices"), c["none"], c["none_left"], "bad")):
@@ -294,10 +357,7 @@ def png_payment(c, lang="vi"):
         if not rows:
             rows = [(T("Không có", "None"), "", "", "good")]
         secs.append({"title": f"{title} ({len(lst)})", "right": money(tot), "rows": rows})
-    kpis = [(T("Gạch 1 phần", "Partly paid"), money(c["part_left"]), "warn" if c["part_left"] > 0.005 else "good"),
-            (T("Chưa chuyển khoản", "Unpaid"), money(c["none_left"]), "bad" if c["none_left"] > 0.005 else "good"),
-            ((T("Nợ cũ trước kỳ", "Earlier than period"), money(c["old_left"]), "bad" if c["old_left"] > 0.005 else "good") if c["with_opening"]
-             else (T("Quá 30 ngày", "Over 30 days"), money(c["over30"]), "bad" if c["over30"] > 0.005 else "good"))]
+    kpis = _pay_kpis(c, T)
     return render(T("Nhắc thu tiền cước · Payment", "Bill collection reminder · Payment"), f"{c['code']} – {c['name']}",
                   T(f"Kỳ gạch nợ {_period(c, T)}{' + nợ cũ' if c['with_opening'] else ''}  ·  đến {_dmy(c['asof'])}  ·  {c['n']} HĐ  ·  {money(c['part_left'] + c['none_left'])}",
                     f"Collected {_period(c, T)}{' + earlier' if c['with_opening'] else ''}  ·  as of {_dmy(c['asof'])}  ·  {c['n']} inv.  ·  {money(c['part_left'] + c['none_left'])}"),
@@ -306,7 +366,7 @@ def png_payment(c, lang="vi"):
 
 
 # ------------------------------------------------------------------ xuất Excel danh sách nhắc nợ (để đôn đốc nhân viên)
-def xlsx_export(cards, kind, lang="vi"):
+def xlsx_export(cards, kind, lang="vi", summary_only=False):
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
     T = (lambda vi, en: en) if lang == "en" else (lambda vi, en: vi)
@@ -338,6 +398,11 @@ def xlsx_export(cards, kind, lang="vi"):
               [T("Mã ERP", "ERP code"), T("Đơn vị", "Unit"), T("Số HĐ còn nợ", "Outstanding inv."), T("Gạch 1 phần – còn nợ", "Partly paid – left"),
                T("Chưa CK", "Unpaid"), T("Nợ cũ trước kỳ", "Earlier than period"), T("Tổng còn nợ", "Total outstanding")],
               [[c["code"], c["name"], c["n"], c["part_left"], c["none_left"], c["old_left"], c["part_left"] + c["none_left"]] for c in cards])
+        if summary_only:
+            buf = io.BytesIO()
+            wb.save(buf)
+            buf.seek(0)
+            return buf
         ws2 = wb.create_sheet(T("Chi tiet HD", "Invoices"))
         sheet(ws2, T(f"CHI TIẾT HÓA ĐƠN CẦN ĐÔN ĐỐC – {pr}", f"INVOICES TO FOLLOW UP – {pr}"),
               [T("Mã ERP", "ERP code"), T("NV gạch nợ", "Collector"), T("Ngày gạch nợ", "Collection date"), T("Số ngày", "Days"),
@@ -348,6 +413,17 @@ def xlsx_export(cards, kind, lang="vi"):
                 r["service"], r["invoice_no"], r["amount"], r["paid"], r["left"],
                 T("Gạch 1 phần", "Partly paid") if r["paid"] > 0.005 else T("Chưa CK", "Unpaid"), T("x", "x") if r["old"] else ""]
                for c in cards for r in sorted(c["part"] + c["none"], key=lambda r: (r["staff_code"], r["pay_date"]))])
+        ws3 = wb.create_sheet(T("Theo ngay", "By day"))
+        sheet(ws3, T("CÒN NỢ THEO TỪNG NGÀY GẠCH NỢ", "OUTSTANDING BY COLLECTION DAY"),
+              [T("Mã ERP", "ERP code"), T("Ngày gạch nợ", "Collection date"), T("Số ngày", "Days"), T("Số HĐ", "Invoices"),
+               T("Giá trị", "Amount"), T("Đã CK", "Paid"), T("Còn nợ", "Outstanding")],
+              [[c["code"], x["day"], x["days"], x["n"], x["amount"], x["paid"], x["left"]] for c in cards for x in pay_by_day(c)])
+        ws4 = wb.create_sheet(T("Theo account", "By account"))
+        sheet(ws4, T("CÒN NỢ THEO TÀI KHOẢN", "OUTSTANDING BY ACCOUNT"),
+              [T("Mã ERP", "ERP code"), T("Tài khoản (Mã KH)", "Account"), T("Khách hàng", "Customer"), T("NV gạch nợ", "Collector"),
+               T("Số HĐ", "Invoices"), T("Nợ từ ngày", "Since"), T("Số ngày", "Days"), T("Đã CK", "Paid"), T("Còn nợ", "Outstanding")],
+              [[c["code"], x["acc"], x["customer"], x["staff"], x["n"], x["oldest"], x["days"], x["paid"], x["left"]]
+               for c in cards for x in pay_by_acc(c)])
     else:
         ws = wb.active
         ws.title = T("Tong hop", "Summary")
@@ -356,6 +432,11 @@ def xlsx_export(cards, kind, lang="vi"):
                T("Số dư đầu kỳ / nợ cũ", "Opening / earlier"), T("Còn phải nộp", "Still due"), T("Trong đó quá hạn", "Overdue"), T("Hạn nộp", "Due")],
               [[c["code"], c["name"], c["sales"], c["dep_today"], c["opening_left"] + sum(x["left"] for x in c["unpaid"] if x.get("old")),
                 c["closing"], c["overdue"], f"{c['due']} {c['cutoff']}"] for c in cards])
+        if summary_only:
+            buf = io.BytesIO()
+            wb.save(buf)
+            buf.seek(0)
+            return buf
         ws2 = wb.create_sheet(T("Ngay chua nop", "Unpaid days"))
         sheet(ws2, T("CHI TIẾT NGÀY BÁN CHƯA NỘP ĐỦ", "UNPAID SALES DAYS"),
               [T("Mã ERP", "ERP code"), T("Đơn vị", "Unit"), T("Ngày bán", "Sales day"), T("Hạn nộp", "Due"), T("Doanh thu", "Sales"),

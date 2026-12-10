@@ -409,6 +409,11 @@ EN = {
         "Default period = yesterday (D-1). Untick \"opening\" to remind only unpaid sales of the period; tick to include earlier debt. Payment status is as of today.",
     "Lọc HĐ có ngày gạch nợ trong kỳ còn chưa thanh toán / thanh toán thiếu; tích để thêm HĐ trước kỳ còn nợ.":
         "Lists invoices collected in the period that are unpaid / partly paid; tick to add earlier outstanding invoices.",
+    "Kiểu ảnh": "Image type", "Theo hóa đơn / account (như cũ)": "By invoice / account (as before)", "Còn nợ theo từng ngày": "Outstanding by day",
+    "Gộp theo tài khoản": "Grouped by account", "Xuất Excel để đôn đốc": "Export Excel for follow-up", "⬇ Excel các đơn vị đã chọn": "⬇ Excel – selected units",
+    "⬇ Excel đầy đủ – tất cả đơn vị": "⬇ Full Excel – all units", "⬇ Chỉ bảng tổng hợp – tất cả đơn vị": "⬇ Summary only – all units",
+    "Tải ZIP ảnh + chữ (đơn vị đã chọn)": "ZIP images + text (selected units)", "Chọn đơn vị:": "Select units:", "tất cả": "all", "bỏ hết": "none",
+    "Xem theo ngày": "View by day", "Xem theo hóa đơn": "View by invoice", "Chưa chọn đơn vị nào": "No unit selected",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

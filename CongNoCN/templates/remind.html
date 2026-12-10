@@ -27,16 +27,33 @@
 <label>Đơn vị (ERP)<select name="unit"><option value="">{{ 'Tất cả đơn vị có doanh thu hoặc còn nợ' if kind=='BCCS' else 'Tất cả đơn vị còn hóa đơn chưa thu' }}</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
 <button class="btn-p">Xem</button>
 {% if kind=='BCCS' %}<a class="btn-s" href="?kind=BCCS">Hôm qua (N-1)</a>{% else %}<a class="btn-s" href="?kind=PAYMENT">Tháng này</a>{% endif %}
-{% if cards %}<a class="btn-p" href="/nhac-no/xlsx?{{qs}}{{ '&unit=' ~ unit if unit }}">⬇ Xuất Excel để đôn đốc</a><a class="btn-s" href="/nhac-no/zip?{{qs}}{{ '&unit=' ~ unit if unit }}">Tải tất cả (ZIP ảnh + chữ)</a>{% endif %}</form>
+{% if kind=='PAYMENT' %}<label>Kiểu ảnh<select name="view" onchange="this.form.submit()"><option value="inv" {{'selected' if view=='inv'}}>Theo hóa đơn / account (như cũ)</option><option value="day" {{'selected' if view=='day'}}>Còn nợ theo từng ngày</option><option value="acc" {{'selected' if view=='acc'}}>Gộp theo tài khoản</option></select></label>{% endif %}
+</form>
+{% if cards %}<div class="bar" style="flex-direction:column;align-items:stretch">
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Xuất Excel để đôn đốc</b>
+<button type="button" class="btn-p" onclick="exp(false,false)">⬇ Excel các đơn vị đã chọn</button>
+<button type="button" class="btn-s" onclick="exp(true,false)">⬇ Excel đầy đủ – tất cả đơn vị</button>
+<button type="button" class="btn-s" onclick="exp(true,true)">⬇ Chỉ bảng tổng hợp – tất cả đơn vị</button>
+<button type="button" class="btn-s" onclick="zipSel()">Tải ZIP ảnh + chữ (đơn vị đã chọn)</button>
+<span class="muted">Chọn đơn vị: <a href="#" onclick="ck(true);return false">tất cả</a> · <a href="#" onclick="ck(false);return false">bỏ hết</a></span></div>
+<div style="display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:6px">{% for c in cards %}<label style="flex-direction:row;align-items:center;gap:6px;font-size:13px;color:var(--g900)"><input type="checkbox" class="uck" value="{{c.code}}" checked> <b>{{c.code}}</b> <span class="muted">{{c.name}} · {{ (c.closing if kind=='BCCS' else c.part_left + c.none_left)|m }}</span></label>{% endfor %}</div></div>{% endif %}
 <p class="muted">{% if kind=='BCCS' %}Mặc định kỳ = ngày hôm qua (N-1). Bỏ tích "số dư đầu kỳ" thì chỉ nhắc phần doanh thu phát sinh trong kỳ chưa nộp; tích thì nhắc cả nợ cũ. Tình trạng nộp tính đến hôm nay. {% else %}Lọc HĐ có ngày gạch nợ trong kỳ còn chưa thanh toán / thanh toán thiếu; tích để thêm HĐ trước kỳ còn nợ. {% endif %}{% if kind=='PAYMENT' %}Ảnh hiện tối đa 20 hóa đơn mỗi nhóm (cũ nhất trước); bản chữ và file Excel có đủ danh sách. {% endif %}Dùng <b>Copy ảnh</b> rồi dán thẳng vào WhatsApp / Telegram / email, hoặc <b>Copy chữ</b> để gửi dạng tin nhắn — không cần chụp màn hình.</p>
 {% if not cards %}<p>Không có đơn vị nào cần nhắc.</p>{% endif %}
 <div class="rcards">{% for c in cards %}<div class="rc">
-<img loading="lazy" src="/nhac-no/png?{{qs}}&unit={{c.code|urlencode}}" alt="{{c.code}}">
+<img loading="lazy" src="/nhac-no/png?{{qs}}&view={{view}}&unit={{c.code|urlencode}}" alt="{{c.code}}">
 <div class="acts"><button class="btn-p" onclick="copyImg(this)">Copy ảnh</button>
-<a class="btn-s" href="/nhac-no/png?{{qs}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
+<a class="btn-s" href="/nhac-no/png?{{qs}}&view={{view}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
+<a class="btn-s" href="/nhac-no/xlsx?{{qs}}&units={{c.code|urlencode}}">Excel</a>
+{% if kind=='PAYMENT' %}<a class="btn-s" href="?{{qs}}&unit={{c.code|urlencode}}&view={{ 'day' if view!='day' else 'inv' }}">{{ 'Xem theo ngày' if view!='day' else 'Xem theo hóa đơn' }}</a>{% endif %}
 <button class="btn-s" onclick="copyTxt(this)">Copy chữ</button><span class="st"></span></div>
 <textarea>{{c.text}}</textarea></div>{% endfor %}</div></div>
 <script>
+var QS="{{qs}}",VIEW="{{view}}";
+function sel(){return Array.prototype.map.call(document.querySelectorAll('.uck:checked'),function(x){return x.value});}
+function ck(v){document.querySelectorAll('.uck').forEach(function(x){x.checked=v});}
+function exp(all,summ){var u=all?[]:sel();if(!all&&!u.length){alert('Chưa chọn đơn vị nào');return;}
+ location.href='/nhac-no/xlsx?'+QS+(u.length?'&units='+encodeURIComponent(u.join(',')):'')+(summ?'&summary=1':'');}
+function zipSel(){var u=sel();if(!u.length){alert('Chưa chọn đơn vị nào');return;}location.href='/nhac-no/zip?'+QS+'&view='+VIEW+'&units='+encodeURIComponent(u.join(','));}
 function done(btn,t){var s=btn.parentNode.querySelector('.st');s.textContent=t;setTimeout(function(){s.textContent=''},2500);}
 function copyImg(btn){var img=btn.closest('.rc').querySelector('img');
  fetch(img.src).then(function(r){return r.blob()}).then(function(b){return navigator.clipboard.write([new ClipboardItem({'image/png':b})])})

@@ -1019,6 +1019,12 @@ def _remind_args():
     return kind, d1, d2, a.get("unit", "") or None, a.get("op") == "1"
 
 
+def _units_param():
+    """Danh sách đơn vị được chọn để xuất (?units=BC19,VTL_Branch_0001); trống = tất cả."""
+    u = request.args.get("units", "").strip()
+    return [x for x in u.split(",") if x] if u else None
+
+
 def _remind_cards(con, kind, d1, d2, unit, op):
     import remind
     if kind == "PAYMENT":
@@ -1035,6 +1041,7 @@ def remind_view():
     for c in cards:
         c["text"] = ftxt(c, lang())
     return render_template("remind.html", cards=cards, d1=d1, d2=d2, unit=unit or "", units=units, kind=kind, op=op,
+                           view=request.args.get("view", "inv"),
                            qs=f"kind={kind}&d1={d1}&d2={d2}&op={'1' if op else '0'}")
 
 
@@ -1045,7 +1052,9 @@ def remind_png():
         cards, fpng, _ = _remind_cards(con, kind, d1, d2, unit, op)
     if not cards:
         return "not found", 404
-    return send_file(io.BytesIO(fpng(cards[0], lang())), mimetype="image/png",
+    view = request.args.get("view", "inv")
+    data = fpng(cards[0], lang(), view) if kind == "PAYMENT" else fpng(cards[0], lang())
+    return send_file(io.BytesIO(data), mimetype="image/png",
                      download_name=f"Nhac{kind}_{unit}_{d1}_{d2}.png", as_attachment=bool(request.args.get("dl")))
 
 
@@ -1056,9 +1065,13 @@ def remind_zip():
     with db.connect() as con:
         cards, fpng, ftxt = _remind_cards(con, kind, d1, d2, unit, op)
     buf = io.BytesIO()
+    sel = _units_param()
+    if sel:
+        cards = [c for c in cards if c["code"] in sel]
+    view = request.args.get("view", "inv")
     with zipfile.ZipFile(buf, "w") as z:
         for c in cards:
-            z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.png", fpng(c, lang()))
+            z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.png", fpng(c, lang(), view) if kind == "PAYMENT" else fpng(c, lang()))
             z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.txt", ftxt(c, lang()))
     buf.seek(0)
     return send_file(buf, as_attachment=True, download_name=f"Nhac{kind}_{d1}_{d2}.zip", mimetype="application/zip")
@@ -1071,8 +1084,15 @@ def remind_xlsx():
     kind, d1, d2, unit, op = _remind_args()
     with db.connect() as con:
         cards, _, _ = _remind_cards(con, kind, d1, d2, unit, op)
-    return send_file(remind.xlsx_export(cards, kind, lang()), as_attachment=True,
-                     download_name=f"NhacNo_{kind}_{d1}_{d2}.xlsx",
+    sel = _units_param()
+    if sel:
+        cards = [c for c in cards if c["code"] in sel]
+    if request.args.get("summary"):              # chỉ sheet tổng hợp
+        for c in cards:
+            c["_summary_only"] = True
+    tag = "_".join(sel) if sel and len(sel) <= 3 else ("TongHop" if not sel else f"{len(sel)}DV")
+    return send_file(remind.xlsx_export(cards, kind, lang(), summary_only=bool(request.args.get("summary"))), as_attachment=True,
+                     download_name=f"NhacNo_{kind}_{tag}_{d1}_{d2}.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
