@@ -1040,6 +1040,72 @@ def remind_zip():
     return send_file(buf, as_attachment=True, download_name=f"NhacNo_{day}.zip", mimetype="application/zip")
 
 
+# ------------------------------------------------------------------ Báo cáo HĐ Payment gạch 1 phần / chưa gạch
+@app.route("/hd-chua-gach")
+def unpaid_invoices():
+    a = request.args
+    asof = a.get("asof") or today()
+    status = a.get("status", "all")             # all | part | none
+    unit = a.get("unit", "")
+    with db.connect() as con:
+        units = ledger.erp_options(con)
+        expr = ledger.branch_expr("PAYMENT", "r")
+        brs = [r[0] for r in con.execute(f"SELECT DISTINCT {expr} FROM payment_rev r WHERE pay_date<=?", (asof,))]
+        if unit:
+            u = next((x for x in units if x["code"] == unit), None)
+            brs = [b for b in brs if (u and b in u["branches"]) or b == unit]
+        emap = {b: u for u in units for b in u["branches"]}
+        rows = []
+        for br in brs:
+            inv, _ = ledger.payment_alloc(con, br, asof)
+            for r in inv:
+                if r["left"] <= 0.005:
+                    continue
+                st = "part" if r["paid"] > 0.005 else "none"
+                if status != "all" and st != status:
+                    continue
+                u = emap.get(br)
+                rows.append({**r, "st": st, "branch": br, "erp": u["code"] if u else br, "ename": u["name"] if u else br})
+    d1, d2, q = a.get("d1", ""), a.get("d2", ""), a.get("q", "").strip().lower()
+    staff = a.get("staff", "")
+    staffs = sorted({r["staff_code"] for r in rows})
+    if d1:
+        rows = [r for r in rows if r["pay_date"] >= d1]
+    if d2:
+        rows = [r for r in rows if r["pay_date"] <= d2]
+    if staff:
+        rows = [r for r in rows if r["staff_code"] == staff]
+    if q:
+        rows = [r for r in rows if q in " ".join(str(r.get(k) or "") for k in
+                ("subscriber", "customer", "contract", "invoice_no", "address")).lower()]
+    rows.sort(key=lambda r: (r["erp"], r["pay_date"], r["id"]))
+    summ = {}
+    for r in rows:
+        s = summ.setdefault(r["erp"], {"erp": r["erp"], "name": r["ename"], "n_part": 0, "part_left": 0.0, "part_paid": 0.0,
+                                        "n_none": 0, "none_left": 0.0})
+        if r["st"] == "part":
+            s["n_part"] += 1
+            s["part_left"] += r["left"]
+            s["part_paid"] += r["paid"]
+        else:
+            s["n_none"] += 1
+            s["none_left"] += r["left"]
+    summ = sorted(summ.values(), key=lambda s: -(s["part_left"] + s["none_left"]))
+    if a.get("xlsx"):
+        data = [[r["erp"], r["branch"], r["pay_date"], r["days"], r["subscriber"], r["customer"], r["contract"], r["service"],
+                 r["staff_code"], r["invoice_no"], r["amount"], r["paid"], r["left"],
+                 "Gạch 1 phần" if r["st"] == "part" else "Chưa gạch", r["how"]] for r in rows]
+        return xlsx(f"HD_Payment_ChuaGach_{asof}.xlsx", f"HÓA ĐƠN PAYMENT GẠCH 1 PHẦN / CHƯA GẠCH ĐẾN {asof}",
+                    ["Mã ERP", "Chi nhánh", "Ngày gạch nợ", "Số ngày", "Tài khoản (Mã KH)", "Khách hàng", "Hợp đồng", "DV",
+                     "NV gạch nợ", "Số HĐ", "Giá trị HĐ", "Đã CK", "Còn nợ", "Trạng thái", "Ghi nhận"], data)
+    return render_template("unpaid_inv.html", rows=rows[:3000], n=len(rows), summ=summ, units=units, staffs=staffs, args=a,
+                           asof=asof, status=status, unit=unit,
+                           tot={"part": sum(r["left"] for r in rows if r["st"] == "part"),
+                                "none": sum(r["left"] for r in rows if r["st"] == "none"),
+                                "n_part": sum(1 for r in rows if r["st"] == "part"),
+                                "n_none": sum(1 for r in rows if r["st"] == "none")})
+
+
 # ------------------------------------------------------------------ Kiểm tra nộp tiền hôm nay (BCCS)
 @app.route("/nop-hom-nay")
 def today_view():

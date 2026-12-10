@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block body %}
+<h2>Hóa đơn Payment gạch nợ 1 phần / chưa gạch nợ</h2>
+<div class="card"><form class="inline">
+<label>Trạng thái<select name="status"><option value="all" {{'selected' if status=='all'}}>Cả hai</option><option value="part" {{'selected' if status=='part'}}>Gạch 1 phần</option><option value="none" {{'selected' if status=='none'}}>Chưa gạch</option></select></label>
+<label>Đơn vị (ERP)<select name="unit"><option value="">Tất cả</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
+<label>NV gạch nợ<select name="staff"><option value="">Tất cả</option>{% for s in staffs %}<option {{'selected' if s==args.staff}}>{{s}}</option>{% endfor %}</select></label>
+<label>Ngày gạch nợ từ<input type="date" name="d1" value="{{args.d1 or ''}}"></label><label>đến<input type="date" name="d2" value="{{args.d2 or ''}}"></label>
+<label>Tìm tài khoản / KH / HĐ / hợp đồng<input name="q" value="{{args.q or ''}}"></label>
+<label>Tính đến ngày<input type="date" name="asof" value="{{asof}}"></label>
+<button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form>
+<p class="muted"><b>Gạch 1 phần</b>: khách đã chuyển khoản một phần (ghi nhận theo HĐ hoặc phân bổ tiền nộp chung). <b>Chưa gạch</b>: chưa có đồng nào. Bấm mã ERP để mở Payment theo HĐ của đơn vị đó.</p></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0">
+<div class="card" style="margin:0;border-left:4px solid #d68910">◐ Gạch 1 phần<b style="display:block;font-size:20px">{{tot.n_part}} HĐ – còn {{tot.part|m}}</b></div>
+<div class="card" style="margin:0;border-left:4px solid #c0392b">✗ Chưa gạch<b style="display:block;font-size:20px">{{tot.n_none}} HĐ – {{tot.none|m}}</b></div>
+<div class="card" style="margin:0">Tổng còn nợ<b style="display:block;font-size:20px">{{(tot.part+tot.none)|m}}</b></div></div>
+<h3>Tổng hợp theo đơn vị</h3>
+<table style="width:auto"><tr><th>Mã ERP</th><th>Đơn vị</th><th class="n">HĐ gạch 1 phần</th><th class="n">Đã CK</th><th class="n">Còn nợ (1 phần)</th><th class="n">HĐ chưa gạch</th><th class="n">Còn nợ (chưa gạch)</th><th class="n">Tổng còn nợ</th></tr>
+{% for s in summ %}<tr><td><a href="?{{ 'status=' ~ status ~ '&unit=' ~ s.erp ~ '&asof=' ~ asof }}"><b>{{s.erp}}</b></a></td><td>{{s.name}}</td><td class="n">{{s.n_part or ''}}</td><td class="n">{{s.part_paid|m}}</td><td class="n">{{s.part_left|m}}</td><td class="n">{{s.n_none or ''}}</td><td class="n">{{s.none_left|m}}</td><td class="n"><b>{{(s.part_left+s.none_left)|m}}</b></td></tr>{% endfor %}</table>
+<h3>Chi tiết hóa đơn ({{n}}{% if n>3000 %}, hiện 3000 dòng đầu — lọc thêm hoặc Xuất Excel{% endif %})</h3>
+<div style="overflow-x:auto"><table style="font-size:13px"><tr><th>Mã ERP</th><th>Ngày gạch nợ</th><th class="n">Số ngày</th><th>Tài khoản (Mã KH)</th><th>Khách hàng</th><th>Hợp đồng</th><th>DV</th><th>NV</th><th>Số HĐ</th><th class="n">Giá trị HĐ</th><th class="n">Đã CK</th><th class="n">Còn nợ</th><th>Trạng thái</th><th>Ghi nhận</th></tr>
+{% for r in rows %}<tr><td><a href="/cuoc-ton?branch={{r.branch}}&q={{r.invoice_no}}&paid=1">{{r.erp}}</a></td><td>{{r.pay_date}}</td><td class="n">{{r.days}}</td><td><b>{{r.subscriber}}</b></td><td>{{r.customer}}</td><td>{{r.contract}}</td><td>{{r.service}}</td><td>{{r.staff_code}}</td><td>{{r.invoice_no}}</td>
+<td class="n">{{r.amount|m}}</td><td class="n">{{r.paid|m}}</td><td class="n"><b>{{r.left|m}}</b></td>
+<td>{% if r.st=='part' %}<span style="color:#d68910">◐ Gạch 1 phần</span>{% else %}<span class="bad">✗ Chưa gạch</span>{% endif %}</td><td class="muted">{{r.how}}</td></tr>{% endfor %}</table></div>
+{% endblock %}

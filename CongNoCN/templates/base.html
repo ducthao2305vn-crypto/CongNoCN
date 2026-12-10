@@ -34,13 +34,14 @@ tr.nv{display:none;background:#fbfcfd;font-size:13px;color:#444} table.shownv tr
 <a href="/" class="{{'on' if request.path=='/'}}">📊 Tổng quan</a>
 <a href="/nop-tien" class="{{'on' if request.path.startswith('/nop-tien')}}">💵 Nhập tiền nộp</a>
 <a href="/nhac-no" class="{{'on' if request.path.startswith('/nhac-no')}}">🔔 Nhắc nộp tiền</a>
-<div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/tuan-thu') or (request.path=='/nop-hom-nay') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
+<div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/tuan-thu') or (request.path=='/nop-hom-nay') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path=='/hd-chua-gach') or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
 <a href="/nop-hom-nay" class="{{'on' if request.path=='/nop-hom-nay'}}">Kiểm tra nộp tiền hôm nay (BCCS)</a>
 <a href="/tuan-thu" class="{{'on' if request.path=='/tuan-thu'}}">Tuân thủ nộp tiền BCCS</a>
 <a href="/bao-cao-erp" class="{{'on' if request.path=='/bao-cao-erp'}}">Báo cáo ERP</a>
 <a href="/bao-cao?service=BCCS" class="{{'on' if request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS'}}">Báo cáo BCCS</a>
 <a href="/bao-cao?service=PAYMENT" class="{{'on' if request.path=='/bao-cao' and request.args.get('service')=='PAYMENT'}}">Báo cáo Payment</a>
 <a href="/cuoc-ton" class="{{'on' if request.path=='/cuoc-ton'}}">Payment theo HĐ</a>
+<a href="/hd-chua-gach" class="{{'on' if request.path=='/hd-chua-gach'}}">HĐ Payment gạch 1 phần / chưa gạch</a>
 <a href="/so-chi-tiet" class="{{'on' if request.path=='/so-chi-tiet'}}">Sổ chi tiết CN</a>
 <a href="/doi-chieu" class="{{'on' if request.path=='/doi-chieu'}}">Đối chiếu NH</a>
 </div></div>
