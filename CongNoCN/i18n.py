@@ -420,6 +420,9 @@ EN = {
     "Không có DT": "No sales",
     "Đã nộp / còn thiếu của doanh thu kỳ: tiền nộp trả cho nợ cũ trước, rồi đến ngày bán cũ nhất (FIFO). Dư nợ đầu kỳ = nợ đến hết ngày trước kỳ; Còn lại = đầu kỳ + doanh thu kỳ − đã nộp (từ ngày đầu kỳ đến hôm nay).":
         "Period paid / shortfall: deposits pay earlier debt first, then the oldest sales day (FIFO). Opening = debt up to the day before the period; Remaining = opening + period sales − deposits (from the first day of the period to today).",
+    "3. Diễn biến theo ngày (đầu kỳ → N → N+1 …)": "3. Day by day (opening → D → D+1 …)",
+    "(nghỉ)": "(off)", "DT bán +": "sales +", "Nộp −": "deposit −", "trả cho: ": "applied to: ", "dư ": "bal ", "= Còn lại đến": "= Remaining as of",
+    "Diễn biến theo ngày": "Day by day", "Những ngày nộp không hết / nộp trễ": "Days not fully paid / paid late",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

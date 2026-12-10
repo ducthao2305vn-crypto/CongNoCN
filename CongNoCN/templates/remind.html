@@ -27,7 +27,7 @@
 <label>Đơn vị (ERP)<select name="unit"><option value="">{{ 'Tất cả đơn vị có doanh thu hoặc còn nợ' if kind=='BCCS' else 'Tất cả đơn vị còn hóa đơn chưa thu' }}</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
 <button class="btn-p">Xem</button>
 {% if kind=='BCCS' %}<a class="btn-s" href="?kind=BCCS">Hôm qua (N-1)</a>{% else %}<a class="btn-s" href="?kind=PAYMENT">Tháng này</a>{% endif %}
-{% if kind=='BCCS' %}<label>Kiểu phiếu<select name="view" onchange="this.form.submit()"><option value="period" {{'selected' if view=='period'}}>1. Doanh thu kỳ đã nộp chưa?</option><option value="balance" {{'selected' if view=='balance'}}>2. Đầu kỳ – đã nộp – còn lại</option><option value="full" {{'selected' if view=='full'}}>Đầy đủ (như cũ)</option></select></label>{% endif %}
+{% if kind=='BCCS' %}<label>Kiểu phiếu<select name="view" onchange="this.form.submit()"><option value="period" {{'selected' if view=='period'}}>1. Doanh thu kỳ đã nộp chưa?</option><option value="balance" {{'selected' if view=='balance'}}>2. Đầu kỳ – đã nộp – còn lại</option><option value="timeline" {{'selected' if view=='timeline'}}>3. Diễn biến theo ngày (đầu kỳ → N → N+1 …)</option><option value="full" {{'selected' if view=='full'}}>Đầy đủ (như cũ)</option></select></label>{% endif %}
 {% if kind=='PAYMENT' %}<label>Kiểu ảnh<select name="view" onchange="this.form.submit()"><option value="inv" {{'selected' if view=='inv'}}>Theo hóa đơn / account (như cũ)</option><option value="day" {{'selected' if view=='day'}}>Còn nợ theo từng ngày</option><option value="acc" {{'selected' if view=='acc'}}>Gộp theo tài khoản</option></select></label>{% endif %}
 </form>
 {% if kind=='BCCS' and cards %}
