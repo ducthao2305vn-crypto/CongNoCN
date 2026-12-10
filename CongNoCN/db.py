@@ -136,10 +136,13 @@ CREATE TABLE IF NOT EXISTS deposits(
 );
 CREATE INDEX IF NOT EXISTS ix_dep ON deposits(service, dep_date);
 -- Khách chuyển khoản ghi nhận theo từng hóa đơn cước (invoice_no ổn định khi nạp lại file)
+-- mode: 'new' = khoản nộp được tạo khi ghi nhận HĐ; 'alloc' = phân bổ từ khoản nộp có sẵn (1 khoản nộp -> nhiều HĐ)
 CREATE TABLE IF NOT EXISTS pay_match(
-    invoice_no TEXT PRIMARY KEY,
+    invoice_no TEXT NOT NULL,
     deposit_id INTEGER NOT NULL,
-    amount REAL NOT NULL
+    amount REAL NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'new',
+    PRIMARY KEY(invoice_no, deposit_id)
 );
 -- Ngày lễ: không tính là ngày làm việc khi xác định hạn nộp doanh thu BCCS (Chủ nhật luôn được bỏ qua)
 CREATE TABLE IF NOT EXISTS holidays(
@@ -176,7 +179,17 @@ def init_db():
         cols = [r[1] for r in con.execute("PRAGMA table_info(branches)")]
         if "erp_code" not in cols:        # nâng cấp CSDL cũ
             con.execute("ALTER TABLE branches ADD COLUMN erp_code TEXT")
+        pcols = [r[1] for r in con.execute("PRAGMA table_info(pay_match)")]
+        if "mode" not in pcols:           # nâng cấp: cho phép 1 HĐ nhận tiền từ nhiều khoản nộp
+            con.executescript("""
+                ALTER TABLE pay_match RENAME TO pay_match_old;
+                CREATE TABLE pay_match(invoice_no TEXT NOT NULL, deposit_id INTEGER NOT NULL, amount REAL NOT NULL,
+                    mode TEXT NOT NULL DEFAULT 'new', PRIMARY KEY(invoice_no, deposit_id));
+                INSERT INTO pay_match(invoice_no, deposit_id, amount, mode) SELECT invoice_no, deposit_id, amount, 'new' FROM pay_match_old;
+                DROP TABLE pay_match_old;""")
         dcols = [r[1] for r in con.execute("PRAGMA table_info(deposits)")]
+        if "reserved" not in dcols:       # khoản nộp PAYMENT dùng để phân bổ tay cho HĐ: số dư giữ lại, không FIFO
+            con.execute("ALTER TABLE deposits ADD COLUMN reserved INTEGER NOT NULL DEFAULT 0")
         if "dep_time" not in dcols:       # giờ nộp (HH:MM) để kiểm tra mốc 10h
             con.execute("ALTER TABLE deposits ADD COLUMN dep_time TEXT")
         if "dep_bccs" not in cols:        # cấu hình chi nhánh được phép nhập tiền nộp theo dịch vụ

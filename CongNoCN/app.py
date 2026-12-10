@@ -822,14 +822,27 @@ def payment_open():
         return xlsx(f"CongNoPayment_HoaDon_{branch}_{asof}.xlsx", f"CÔNG NỢ PAYMENT THEO HÓA ĐƠN - {branch} - {asof}",
                     ["Ngày gạch nợ", "Số ngày", "NV gạch nợ", "Tên NV", "Hợp đồng", "Mã KH", "Tên KH", "Địa chỉ",
                      "Dịch vụ", "Số HĐ", "Số tiền", "Đã CK", "Còn nợ", "Ghi nhận"], data)
-    return render_template("payment_open.html", branch=branch, staff=staff, q=q, asof=asof, show_paid=show_paid,
+    with db.connect() as con:
+        pdeps = payment_deposits(con, branch) if branch else []
+    return render_template("payment_open.html", pdeps=pdeps, branch=branch, staff=staff, q=q, asof=asof, show_paid=show_paid,
                            brs=brs, rows=rows, info=info, staffs=staffs, today=today(),
                            total=sum(r["left"] for r in rows))
 
 
+def payment_deposits(con, branch):
+    """Khoản nộp PAYMENT của chi nhánh còn số dư chưa gắn hóa đơn (để phân bổ cho nhiều hóa đơn)."""
+    rows = con.execute(
+        "SELECT d.*, d.amount - COALESCE((SELECT SUM(m.amount) FROM pay_match m WHERE m.deposit_id=d.id),0) remain "
+        "FROM deposits d WHERE d.service='PAYMENT' AND d.branch_code=? ORDER BY d.dep_date DESC, d.id DESC", (branch,)).fetchall()
+    return [dict(r) for r in rows if r["remain"] > 0.005]
+
+
 @app.post("/cuoc-ton/ck")
 def payment_mark():
-    """Ghi nhận khách đã chuyển khoản cho các hóa đơn được tích: tạo 1 khoản nộp PAYMENT cho chi nhánh."""
+    """Ghi nhận khách chuyển khoản cho các hóa đơn được tích.
+    - Chọn 1 khoản nộp PAYMENT có sẵn: phân bổ lần lượt cho các HĐ (cũ trước) đến khi hết tiền; HĐ cuối có thể trả 1 phần,
+      tiền còn thừa giữ lại trên khoản nộp để phân bổ tiếp.
+    - Không chọn: tạo khoản nộp mới đúng bằng tổng số còn nợ của các HĐ."""
     f = request.form
     inv_nos = f.getlist("inv")
     back = f.get("back") or url_for("payment_open")
@@ -837,12 +850,39 @@ def payment_mark():
         flash("Chưa tích hóa đơn nào", "err")
         return redirect(back)
     with db.connect() as con:
-        expr = ledger.branch_expr("PAYMENT", "r")
-        rows, _ = ledger.payment_alloc(con, f["branch"], f["dep_date"])
-        left = {r["invoice_no"]: r for r in rows if r["left"] > 0.005 and not r["m_dep"]}
-        pick = [left[i] for i in inv_nos if i in left]
+        dep = None
+        if f.get("dep_id"):
+            dep = next((x for x in payment_deposits(con, f["branch"]) if str(x["id"]) == f["dep_id"]), None)
+            if not dep:
+                flash("Khoản nộp đã chọn không còn số dư", "err")
+                return redirect(back)
+        if dep:   # giữ khoản nộp này để phân bổ tay: không còn tự trả FIFO cho hóa đơn cũ
+            con.execute("UPDATE deposits SET reserved=1 WHERE id=?", (dep["id"],))
+        asof = dep["dep_date"] if dep else f["dep_date"]
+        rows, _ = ledger.payment_alloc(con, f["branch"], max(asof, today()))
+        left = {r["invoice_no"]: r for r in rows if r["left"] > 0.005}
+        pick = sorted([left[i] for i in inv_nos if i in left], key=lambda r: (r["pay_date"], r["id"]))
         if not pick:
-            flash("Các hóa đơn đã chọn không còn nợ (hoặc đã ghi nhận) tại ngày CK", "err")
+            flash("Các hóa đơn đã chọn không còn nợ", "err")
+            return redirect(back)
+        if dep:
+            remain, n, used, partial = dep["remain"], 0, 0.0, False
+            for r in pick:
+                if remain <= 0.005:
+                    break
+                x = round(min(remain, r["left"]), 2)
+                partial = x < r["left"] - 0.005
+                con.execute("INSERT INTO pay_match(invoice_no,deposit_id,amount,mode) VALUES(?,?,?,'alloc') "
+                            "ON CONFLICT(invoice_no,deposit_id) DO UPDATE SET amount=amount+excluded.amount",
+                            (r["invoice_no"], dep["id"], x))
+                remain -= x
+                used += x
+                n += 1
+            skipped = len(pick) - n
+            flash(f"Đã phân bổ {used:,.2f} từ khoản nộp {dep['dep_date']} {dep['bank']} cho {n} hóa đơn"
+                  + (" (hóa đơn cuối mới trả 1 phần)" if partial else "")
+                  + (f"; {skipped} hóa đơn chưa được trả vì hết tiền" if skipped else "")
+                  + (f"; khoản nộp còn dư {remain:,.2f}" if remain > 0.005 else "; khoản nộp đã dùng hết"), "ok")
             return redirect(back)
         amt = sum(r["left"] for r in pick)
         note = (f.get("note") or "").strip()
@@ -851,7 +891,7 @@ def payment_mark():
         cur = con.execute("INSERT INTO deposits(dep_date,branch_code,amount,bank,service,note) VALUES(?,?,?,?,'PAYMENT',?)",
                           (f["dep_date"], f["branch"], amt, f["bank"], note))
         for r in pick:
-            con.execute("INSERT OR REPLACE INTO pay_match(invoice_no,deposit_id,amount) VALUES(?,?,?)",
+            con.execute("INSERT INTO pay_match(invoice_no,deposit_id,amount,mode) VALUES(?,?,?,'new')",
                         (r["invoice_no"], cur.lastrowid, r["left"]))
     flash(f"Đã ghi nhận khách chuyển khoản {amt:,.2f} cho {len(pick)} hóa đơn", "ok")
     return redirect(back)
@@ -859,14 +899,14 @@ def payment_mark():
 
 @app.post("/cuoc-ton/bo-ck")
 def payment_unmark():
-    """Bỏ ghi nhận CK của 1 hóa đơn: trừ lại số tiền khỏi khoản nộp đã tạo."""
+    """Bỏ ghi nhận CK của 1 hóa đơn. Khoản nộp tạo khi ghi nhận: trừ lại số tiền; khoản nộp có sẵn: trả lại số dư để phân bổ."""
     inv = request.form["inv"]
     with db.connect() as con:
-        m = con.execute("SELECT * FROM pay_match WHERE invoice_no=?", (inv,)).fetchone()
-        if m:
-            con.execute("DELETE FROM pay_match WHERE invoice_no=?", (inv,))
-            con.execute("UPDATE deposits SET amount=amount-? WHERE id=?", (m["amount"], m["deposit_id"]))
-            con.execute("DELETE FROM deposits WHERE id=? AND amount<=0.005", (m["deposit_id"],))
+        for m in con.execute("SELECT * FROM pay_match WHERE invoice_no=?", (inv,)).fetchall():
+            con.execute("DELETE FROM pay_match WHERE invoice_no=? AND deposit_id=?", (inv, m["deposit_id"]))
+            if m["mode"] == "new":
+                con.execute("UPDATE deposits SET amount=amount-? WHERE id=?", (m["amount"], m["deposit_id"]))
+                con.execute("DELETE FROM deposits WHERE id=? AND amount<=0.005", (m["deposit_id"],))
     flash("Đã bỏ ghi nhận chuyển khoản của hóa đơn", "ok")
     return redirect(request.form.get("back") or url_for("payment_open"))
 

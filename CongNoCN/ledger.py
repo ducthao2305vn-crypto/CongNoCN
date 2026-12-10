@@ -201,13 +201,22 @@ def payment_alloc(con, branch, asof):
     """
     expr = branch_expr("PAYMENT", "r")
     inv = [dict(r) for r in con.execute(
-        f"SELECT r.*, m.deposit_id m_dep, m.amount m_amt, d.dep_date m_date, d.bank m_bank FROM payment_rev r "
-        "LEFT JOIN pay_match m ON m.invoice_no=r.invoice_no LEFT JOIN deposits d ON d.id=m.deposit_id "
-        f"WHERE r.pay_date<=? AND {expr}=? ORDER BY r.pay_date, r.id", (asof, branch))]
+        f"SELECT r.*, (SELECT SUM(m.amount) FROM pay_match m JOIN deposits d ON d.id=m.deposit_id "
+        "  WHERE m.invoice_no=r.invoice_no AND d.dep_date<=?) m_amt, "
+        "(SELECT GROUP_CONCAT('CK '||d.dep_date||' '||d.bank||' '||printf('%.2f',m.amount), '; ') FROM pay_match m "
+        "  JOIN deposits d ON d.id=m.deposit_id WHERE m.invoice_no=r.invoice_no AND d.dep_date<=?) m_info, "
+        "(SELECT COUNT(*) FROM pay_match m WHERE m.invoice_no=r.invoice_no) m_dep "
+        f"FROM payment_rev r WHERE r.pay_date<=? AND {expr}=? ORDER BY r.pay_date, r.id", (asof, asof, asof, branch))]
+    # tiền nộp chung (FIFO) = khoản nộp không "giữ để phân bổ tay" trừ phần đã gắn hóa đơn
     total_dep = con.execute("SELECT COALESCE(SUM(amount),0) FROM deposits WHERE service='PAYMENT' AND branch_code=? "
-                            "AND dep_date<=?", (branch, asof)).fetchone()[0]
+                            "AND dep_date<=? AND reserved=0", (branch, asof)).fetchone()[0]
     matched = con.execute("SELECT COALESCE(SUM(m.amount),0) FROM pay_match m JOIN deposits d ON d.id=m.deposit_id "
-                          "WHERE d.branch_code=? AND d.service='PAYMENT' AND d.dep_date<=?", (branch, asof)).fetchone()[0]
+                          "WHERE d.branch_code=? AND d.service='PAYMENT' AND d.dep_date<=? AND d.reserved=0",
+                          (branch, asof)).fetchone()[0]
+    reserved_left = con.execute(
+        "SELECT COALESCE(SUM(d.amount - COALESCE((SELECT SUM(m.amount) FROM pay_match m WHERE m.deposit_id=d.id),0)),0) "
+        "FROM deposits d WHERE d.service='PAYMENT' AND d.branch_code=? AND d.dep_date<=? AND d.reserved=1",
+        (branch, asof)).fetchone()[0]
     free = total_dep - matched
     op = con.execute("SELECT amount FROM openings WHERE service='PAYMENT' AND branch_code=? AND as_of<=?",
                      (branch, asof)).fetchone()
@@ -215,17 +224,20 @@ def payment_alloc(con, branch, asof):
     op_paid = min(max(free, 0.0), max(opening, 0.0))
     free -= op_paid
     for r in inv:
-        if r["m_dep"] and r["m_date"] and r["m_date"] <= asof:
-            paid = min(r["m_amt"], r["amount"])
-            r["how"] = f"CK {r['m_date']} {r['m_bank']}"
-        else:
-            paid = min(max(free, 0.0), r["amount"]) if r["amount"] > 0 else 0.0
-            free -= paid
-            r["how"] = "phân bổ tiền nộp chung" if paid > 0.005 else ""
+        paid = min(r["m_amt"] or 0.0, r["amount"])          # tiền ghi nhận đúng hóa đơn (có thể từ nhiều khoản nộp)
+        r["how"] = r["m_info"] or ""
+        rest = r["amount"] - paid
+        if rest > 0.005 and r["amount"] > 0:                # phần còn lại: trả bằng tiền nộp chung (FIFO)
+            x = min(max(free, 0.0), rest)
+            free -= x
+            paid += x
+            if x > 0.005:
+                r["how"] = (r["how"] + "; " if r["how"] else "") + "phân bổ tiền nộp chung"
         r["paid"] = paid
         r["left"] = r["amount"] - paid
         r["days"] = (d(asof) - d(r["pay_date"])).days
-    return inv, {"opening": opening, "opening_left": opening - op_paid, "unallocated": max(free, 0.0)}
+    return inv, {"opening": opening, "opening_left": opening - op_paid,
+                 "unallocated": max(free, 0.0) + max(reserved_left, 0.0), "reserved_left": max(reserved_left, 0.0)}
 
 
 def payment_outstanding(con, branch, asof, include_paid=False):

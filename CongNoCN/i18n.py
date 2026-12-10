@@ -323,6 +323,16 @@ EN = {
     "trễ giờ": "late (hours)", "Ô cam ghi số ngày nộp trễ (h = đúng ngày hạn nhưng sau mốc giờ).": "Orange cells show days late (h = on the due date but after the cutoff).",
     "Mốc giờ nộp tiền BCCS (ngày làm việc kế tiếp)": "BCCS deposit cutoff time (next working day)", "Lưu mốc giờ": "Save cutoff",
     "Nộp vào ngày hạn sau mốc này = trễ giờ.": "Deposits on the due date after this time are late.", "Mốc giờ nộp": "Deposit cutoff",
+    "Lấy tiền từ": "Take money from", "Tạo khoản nộp mới = tổng HĐ đã chọn": "Create a new deposit = total of selected invoices",
+    "Khoản nộp ": "Deposit ", "→ hết tiền, chưa trả": "→ no money left, unpaid", "→ trả 1 phần ": "→ partly paid ", "→ trả đủ": "→ fully paid",
+    "Khoản nộp còn ": "Deposit remaining ", "→ phân bổ ": "→ allocate ", "còn dư ": "remaining ", "thiếu ": "short ", "vừa đủ": "exact",
+    "1 khoản nộp → nhiều hóa đơn:": "1 deposit → many invoices:",
+    "chọn khoản nộp PAYMENT có sẵn ở ô \"Lấy tiền từ\" (cuối trang), tích các hóa đơn: tiền được trả lần lượt từ hóa đơn cũ nhất đến khi hết; hóa đơn cuối có thể trả 1 phần, số dư còn lại giữ trên khoản nộp để phân bổ tiếp.":
+        "pick an existing PAYMENT deposit in \"Take money from\" (bottom), tick invoices: money pays the oldest invoices first until used up; the last invoice may be partly paid, any remainder stays on the deposit for later.",
+    "Đã phân bổ": "Allocated", "từ khoản nộp": "from deposit", " (hóa đơn cuối mới trả 1 phần)": " (last invoice partly paid)",
+    "hóa đơn chưa được trả vì hết tiền": "invoices unpaid (money used up)", "khoản nộp còn dư": "deposit remaining", "khoản nộp đã dùng hết": "deposit fully used",
+    "Khoản nộp đã chọn không còn số dư": "The selected deposit has no remaining balance", "Các hóa đơn đã chọn không còn nợ": "The selected invoices are not outstanding",
+    "Khoản nộp đang phân bổ tay còn dư:": "Manually allocated deposits remaining:",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",
