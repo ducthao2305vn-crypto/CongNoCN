@@ -58,6 +58,7 @@ chi nhánh chỉ hiện các đơn vị đang BẬT cho dịch vụ (<a href="/c
 
 {% if has_stmt %}<details class="card" {{'open' if stmt_open}} style="margin-top:12px"><summary><b>Tiền doanh thu đã về trên sao kê nhưng CHƯA nhập tay: <span id="stmt_n"></span> khoản – <span id="stmt_t"></span></b> <span class="muted">(chỉ giao dịch phân loại Doanh thu, trong kỳ lọc)</span></summary>
 <table><thead><tr><th>Ngày</th><th>Ngân hàng / TK</th><th class="n">Số tiền</th><th>Diễn giải</th><th></th></tr></thead><tbody id="stmt"></tbody></table></details>{% endif %}
+<div id="paybox" class="card" style="display:none;position:fixed;top:40px;left:40px;right:40px;bottom:30px;z-index:70;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.35)"></div>
 <div id="pickbox" class="card" style="display:none;position:absolute;left:30px;right:30px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.25)"></div>
 <script>
 var FROMTX=null, HAS_STMT={{'true' if has_stmt else 'false'}}, STMT={{stmt_open|tojson}}, BR={{allb|tojson}}, ROWS={{rows|tojson}}, D1="{{d1}}", D2="{{d2}}", EDIT={{edit|tojson}};
@@ -71,7 +72,7 @@ function findBr(v){v=(v||'').trim().toLowerCase();if(!v)return null;var c=v.spli
  var m=BR.filter(function(b){return b.name.toLowerCase().indexOf(v)>=0||b.code.toLowerCase().indexOf(v)>=0});return m.length==1?m[0]:null;}
 function showBr(){var b=findBr($('f_branch').value);$('bname').textContent=b?('✓ '+b.code+' - '+b.name+(b.branch!=b.code?'  (chi nhánh '+b.branch+')':'')):($('f_branch').value?'chưa xác định — gõ thêm hoặc chọn trong danh sách':'');}
 function rowHtml(r){return '<td>'+r.dep_date+(r.dep_time?' <b>'+r.dep_time+'</b>':'')+'</td><td>'+esc(r.branch_code)+' - '+esc(r.bname)+'</td><td class="n">'+fmt(r.amount)+'</td><td>'+r.bank+'</td><td>'+r.service+'</td><td>'+esc(r.note)+'</td><td>'+mcell(r)+'</td><td class="muted">'+(r.created_at||'')+'</td>'+
- '<td class="acts"><button title="Chép sang ô nhập: chỉ sửa ngày & số tiền" onclick="copyRow('+r.id+')">Chép</button><button class="btn g" onclick="editRow('+r.id+')">Sửa</button><button class="del" onclick="delRow('+r.id+')">Xóa</button></td>';}
+ '<td class="acts">'+(r.service=='PAYMENT'?'<button style="background:#8e44ad" title="Chọn hóa đơn được gạch bằng khoản nộp này" onclick="payInv('+r.id+')">Gạch HĐ</button>':'')+'<button title="Chép sang ô nhập: chỉ sửa ngày & số tiền" onclick="copyRow('+r.id+')">Chép</button><button class="btn g" onclick="editRow('+r.id+')">Sửa</button><button class="del" onclick="delRow('+r.id+')">Xóa</button></td>';}
 function mcell(r){if(!HAS_STMT)return '<span class="muted">chưa nạp sao kê</span>';
  if(r.tx_id)return '<span class="ok" title="'+esc(r.m_desc)+'">✓ Đã về '+r.m_date.slice(8)+'/'+r.m_date.slice(5,7)+'</span> <span class="muted">'+esc(r.m_acc)+(r.m_manual?' · ghép tay':'')+'</span> <button class="btn g" style="padding:1px 6px;font-size:11px" onclick="unmatch('+r.id+')">Bỏ ghép</button>';
  return '<span class="bad">✗ Chưa thấy</span> <button style="padding:1px 6px;font-size:11px" onclick="pick('+r.id+',this)">Ghép</button>';}
@@ -87,6 +88,27 @@ function renderStmt(){var b=$('stmt');if(!b)return;var t=0;STMT.forEach(function
 function fromTx(id){var x=STMT.find(function(t){return t.id==id});resetForm();$('f_date').value=x.tx_date;$('f_amount').value=x.credit;$('f_bank').value=x.bank;
  $('f_note').value=(x.note||x.description||'').slice(0,120);FROMTX=id;if(x.erp_code){var u=BR.find(function(b){return b.code==x.erp_code});if(u)$('f_branch').value=u.code+' - '+u.name;}fillBr();window.scrollTo(0,0);
  msg('Đã lấy từ sao kê: chọn đơn vị và dịch vụ rồi Enter — khoản nộp sẽ được ghép với giao dịch này','ok');$('f_branch').focus();}
+var PB=null,PSEL=[];
+function payInv(id){PSEL=[];fetch('/api/pay-dep/'+id).then(function(r){return r.json()}).then(function(j){PB=j;PB.id=id;drawPay('');});}
+function drawPay(note){var d=PB.dep,q=($('pq')&&$('pq').value||'').toLowerCase(),rem=d.remain,sel=0;
+ var pre={};PSEL.forEach(function(no){var x=PB.invoices.find(function(i){return i.invoice_no==no});if(!x)return;var a=Math.min(Math.max(rem,0),x.left);rem-=a;sel+=x.left;pre[no]=a;});
+ var h='<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Gạch hóa đơn bằng khoản nộp PAYMENT</h3><button class="btn g" onclick="$(\'paybox\').style.display=\'none\';location.reload()">Đóng</button></div>'+
+ '<p><b>'+d.dep_date+' · '+esc(d.branch_code)+' · '+d.bank+'</b> · số tiền <b>'+fmt(d.amount)+'</b> · <span class="ok">còn chưa gạch <b>'+fmt(d.remain)+'</b></span>'+(d.note?' · <i>'+esc(d.note)+'</i>':'')+'</p>'+
+ (note?'<div class="flash ok">'+esc(note)+'</div>':'')+
+ '<div class="card" style="background:#f7f9fb"><b>Đã chọn '+PSEL.length+' HĐ – '+fmt(sel)+'</b> → gạch <b>'+fmt(Math.min(sel,d.remain))+'</b>, '+
+ (d.remain-sel>0.005?'khoản nộp còn dư <b>'+fmt(d.remain-sel)+'</b>':(sel-d.remain>0.005?'<span class="bad">thiếu '+fmt(sel-d.remain)+' (HĐ chọn sau sẽ trả 1 phần / chưa trả)</span>':'vừa đủ'))+
+ ' <button onclick="doPay()" '+(PSEL.length&&d.remain>0.005?'':'disabled')+'>Ghi nhận gạch nợ</button> <span class="muted">Tiền trả theo <b>thứ tự bạn tích</b>.</span></div>'+
+ (PB.done.length?'<h4>Hóa đơn đã gạch bằng khoản nộp này</h4><table><tr><th>Ngày gạch nợ</th><th>Hợp đồng</th><th>Khách hàng</th><th>Số HĐ</th><th class="n">Giá trị HĐ</th><th class="n">Đã gạch</th><th></th></tr>'+
+  PB.done.map(function(x){return '<tr><td>'+(x.pay_date||'')+'</td><td>'+esc(x.contract)+'</td><td>'+esc(x.customer)+'</td><td>'+esc(x.invoice_no)+'</td><td class="n">'+fmt(x.inv_amount||0)+'</td><td class="n ok">'+fmt(x.amount)+'</td><td><button class="del" onclick="unPay(\''+esc(x.invoice_no)+'\')">bỏ</button></td></tr>'}).join('')+'</table>':'')+
+ '<h4>Hóa đơn còn nợ của chi nhánh ('+PB.invoices.length+') <input id="pq" placeholder="tìm KH / HĐ / hợp đồng / NV" value="'+esc(q)+'" oninput="drawPay()" style="width:280px"></h4>'+
+ '<table><tr><th></th><th>Ngày gạch nợ</th><th>NV</th><th>Hợp đồng</th><th>Khách hàng</th><th>Số HĐ</th><th class="n">Giá trị</th><th class="n">Còn nợ</th><th>Sẽ gạch</th></tr>'+
+ PB.invoices.filter(function(x){return !q||(x.customer+' '+x.contract+' '+x.invoice_no+' '+x.subscriber+' '+x.staff_code).toLowerCase().indexOf(q)>=0||PSEL.indexOf(x.invoice_no)>=0}).slice(0,400).map(function(x){var on=PSEL.indexOf(x.invoice_no)>=0,a=pre[x.invoice_no];
+  return '<tr style="'+(on?'background:#eef6ff':'')+'"><td><input type="checkbox" '+(on?'checked':'')+' onclick="tgPay(\''+esc(x.invoice_no)+'\')"></td><td>'+x.pay_date+'</td><td>'+esc(x.staff_code)+'</td><td>'+esc(x.contract)+'</td><td>'+esc(x.customer)+'</td><td>'+esc(x.invoice_no)+'</td><td class="n">'+fmt(x.amount)+'</td><td class="n"><b>'+fmt(x.left)+'</b></td><td>'+
+  (on?(a<=0.005?'<span class="bad">hết tiền</span>':(a<x.left-0.005?'<span style="color:#d68910">1 phần '+fmt(a)+'</span>':'<span class="ok">đủ '+fmt(a)+'</span>')):'')+'</td></tr>'}).join('')+'</table>';
+ var b=$('paybox');b.innerHTML=h;b.style.display='block';if(q!==''&&$('pq')){$('pq').focus();$('pq').setSelectionRange(q.length,q.length);}}
+function tgPay(no){var i=PSEL.indexOf(no);if(i>=0)PSEL.splice(i,1);else PSEL.push(no);drawPay();}
+function doPay(){fetch('/api/pay-dep/'+PB.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invoices:PSEL})}).then(function(r){return r.json()}).then(function(j){var id=PB.id;PB=j;PB.id=id;PSEL=[];drawPay(j.msg||j.error);});}
+function unPay(no){if(!confirm('Bỏ gạch hóa đơn '+no+'? Tiền trả lại vào khoản nộp.'))return;fetch('/api/pay-dep/'+PB.id+'/'+encodeURIComponent(no),{method:'DELETE'}).then(function(r){return r.json()}).then(function(j){var id=PB.id;PB=j;PB.id=id;drawPay(j.msg);});}
 function render(){var tb=document.querySelector('#tbl tbody');tb.innerHTML='';var t=0,by={};
  ROWS.forEach(function(r){var tr=document.createElement('tr');tr.id='r'+r.id;tr.innerHTML=rowHtml(r);if(r._new)tr.className='new';tb.appendChild(tr);t+=r.amount;var k=r.service+' · '+r.bank;by[k]=(by[k]||0)+r.amount;});
  $('tot').textContent=fmt(t);$('cnt').textContent=ROWS.length;

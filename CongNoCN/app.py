@@ -853,6 +853,76 @@ def payment_deposits(con, branch):
     return [dict(r) for r in rows if r["remain"] > 0.005]
 
 
+def _alloc_deposit(con, dep, inv_nos, keep_order=True):
+    """Phân bổ khoản nộp PAYMENT `dep` cho các hóa đơn theo thứ tự chọn đến khi hết tiền. Trả về (số HĐ, tiền dùng, còn dư, HĐ cuối trả 1 phần)."""
+    con.execute("UPDATE deposits SET reserved=1 WHERE id=?", (dep["id"],))
+    rows, _ = ledger.payment_alloc(con, dep["branch_code"], max(dep["dep_date"], today()))
+    left = {r["invoice_no"]: r for r in rows if r["left"] > 0.005}
+    pick = [left[i] for i in inv_nos if i in left]
+    if not keep_order:
+        pick.sort(key=lambda r: (r["pay_date"], r["id"]))
+    remain, n, used, partial = dep["remain"], 0, 0.0, False
+    for r in pick:
+        if remain <= 0.005:
+            break
+        x = round(min(remain, r["left"]), 2)
+        partial = x < r["left"] - 0.005
+        con.execute("INSERT INTO pay_match(invoice_no,deposit_id,amount,mode) VALUES(?,?,?,'alloc') "
+                    "ON CONFLICT(invoice_no,deposit_id) DO UPDATE SET amount=amount+excluded.amount",
+                    (r["invoice_no"], dep["id"], x))
+        remain -= x
+        used += x
+        n += 1
+    return n, used, remain, partial, len(pick) - n
+
+
+def _dep_state(con, dep_id):
+    d = con.execute("SELECT d.*, d.amount - COALESCE((SELECT SUM(m.amount) FROM pay_match m WHERE m.deposit_id=d.id),0) remain "
+                    "FROM deposits d WHERE d.id=? AND d.service='PAYMENT'", (dep_id,)).fetchone()
+    if not d:
+        return None
+    d = dict(d)
+    rows, _ = ledger.payment_alloc(con, d["branch_code"], max(d["dep_date"], today()))
+    inv = [{k: r[k] for k in ("invoice_no", "pay_date", "contract", "subscriber", "customer", "staff_code", "amount", "left")}
+           for r in rows if r["left"] > 0.005]             # HĐ đã trả hết: không cho chọn lại
+    done = [dict(r) for r in con.execute(
+        "SELECT m.invoice_no, m.amount, p.customer, p.contract, p.pay_date, p.amount inv_amount FROM pay_match m "
+        "LEFT JOIN payment_rev p ON p.invoice_no=m.invoice_no WHERE m.deposit_id=? ORDER BY p.pay_date", (dep_id,))]
+    return {"dep": d, "invoices": inv, "done": done}
+
+
+@app.get("/api/pay-dep/<int:dep_id>")
+def api_pay_dep(dep_id):
+    with db.connect() as con:
+        st = _dep_state(con, dep_id)
+    return st or ({"error": "Không tìm thấy khoản nộp PAYMENT"}, 404)
+
+
+@app.post("/api/pay-dep/<int:dep_id>")
+def api_pay_dep_alloc(dep_id):
+    """Phân bổ khoản nộp cho các HĐ người dùng chọn (theo thứ tự chọn)."""
+    inv_nos = request.get_json(force=True).get("invoices") or []
+    with db.connect() as con:
+        st = _dep_state(con, dep_id)
+        if not st:
+            return {"error": "Không tìm thấy khoản nộp PAYMENT"}, 404
+        if st["dep"]["remain"] <= 0.005:
+            return {"error": "Khoản nộp đã dùng hết", **st}
+        n, used, remain, partial, skipped = _alloc_deposit(con, st["dep"], inv_nos)
+        st = _dep_state(con, dep_id)
+    return {"msg": f"Đã gạch {used:,.2f} cho {n} hóa đơn" + (" (hóa đơn cuối trả 1 phần)" if partial else "")
+            + (f"; {skipped} hóa đơn chưa trả vì hết tiền" if skipped else "")
+            + (f"; còn dư {remain:,.2f}" if remain > 0.005 else "; khoản nộp đã dùng hết"), **st}
+
+
+@app.delete("/api/pay-dep/<int:dep_id>/<path:inv>")
+def api_pay_dep_unalloc(dep_id, inv):
+    with db.connect() as con:
+        con.execute("DELETE FROM pay_match WHERE deposit_id=? AND invoice_no=? AND mode='alloc'", (dep_id, inv))
+        st = _dep_state(con, dep_id)
+    return {"msg": "Đã bỏ gạch hóa đơn", **st}
+
+
 @app.post("/cuoc-ton/ck")
 def payment_mark():
     """Ghi nhận khách chuyển khoản cho các hóa đơn được tích.
@@ -872,34 +942,24 @@ def payment_mark():
             if not dep:
                 flash("Khoản nộp đã chọn không còn số dư", "err")
                 return redirect(back)
-        if dep:   # giữ khoản nộp này để phân bổ tay: không còn tự trả FIFO cho hóa đơn cũ
-            con.execute("UPDATE deposits SET reserved=1 WHERE id=?", (dep["id"],))
-        asof = dep["dep_date"] if dep else f["dep_date"]
+        if dep:
+            n, used, remain, partial, skipped = _alloc_deposit(con, dep, inv_nos, keep_order=False)
+            if not n:
+                flash("Các hóa đơn đã chọn không còn nợ", "err")
+                return redirect(back)
+            flash(f"Đã phân bổ {used:,.2f} từ khoản nộp {dep['dep_date']} {dep['bank']} cho {n} hóa đơn"
+                  + (" (hóa đơn cuối mới trả 1 phần)" if partial else "")
+                  + (f"; {skipped} hóa đơn chưa được trả vì hết tiền" if skipped else "")
+                  + (f"; khoản nộp còn dư {remain:,.2f}" if remain > 0.005 else "; khoản nộp đã dùng hết"), "ok")
+            return redirect(back)
+        asof = f["dep_date"]
         rows, _ = ledger.payment_alloc(con, f["branch"], max(asof, today()))
         left = {r["invoice_no"]: r for r in rows if r["left"] > 0.005}
         pick = sorted([left[i] for i in inv_nos if i in left], key=lambda r: (r["pay_date"], r["id"]))
         if not pick:
             flash("Các hóa đơn đã chọn không còn nợ", "err")
             return redirect(back)
-        if dep:
-            remain, n, used, partial = dep["remain"], 0, 0.0, False
-            for r in pick:
-                if remain <= 0.005:
-                    break
-                x = round(min(remain, r["left"]), 2)
-                partial = x < r["left"] - 0.005
-                con.execute("INSERT INTO pay_match(invoice_no,deposit_id,amount,mode) VALUES(?,?,?,'alloc') "
-                            "ON CONFLICT(invoice_no,deposit_id) DO UPDATE SET amount=amount+excluded.amount",
-                            (r["invoice_no"], dep["id"], x))
-                remain -= x
-                used += x
-                n += 1
-            skipped = len(pick) - n
-            flash(f"Đã phân bổ {used:,.2f} từ khoản nộp {dep['dep_date']} {dep['bank']} cho {n} hóa đơn"
-                  + (" (hóa đơn cuối mới trả 1 phần)" if partial else "")
-                  + (f"; {skipped} hóa đơn chưa được trả vì hết tiền" if skipped else "")
-                  + (f"; khoản nộp còn dư {remain:,.2f}" if remain > 0.005 else "; khoản nộp đã dùng hết"), "ok")
-            return redirect(back)
+
         amt = sum(r["left"] for r in pick)
         note = (f.get("note") or "").strip()
         note = (note + " | " if note else "") + f"CK {len(pick)} HĐ: " + ", ".join(
