@@ -398,6 +398,11 @@ EN = {
     "Tổng hợp theo đơn vị": "Summary by unit", "HĐ gạch 1 phần": "Partly paid inv.", "Còn nợ (1 phần)": "Outstanding (partly paid)", "HĐ chưa gạch": "Unpaid inv.",
     "Còn nợ (chưa gạch)": "Outstanding (unpaid)", "Chi tiết hóa đơn (": "Invoice details (", ", hiện 3000 dòng đầu — lọc thêm hoặc Xuất Excel": ", showing the first 3000 — filter or export",
     "HÓA ĐƠN PAYMENT GẠCH 1 PHẦN / CHƯA GẠCH ĐẾN": "PAYMENT INVOICES PARTLY PAID / UNPAID AS OF",
+    "🔔 Nhắc nộp tiền": "🔔 Reminders", "Tạo phiếu gửi cho trung tâm:": "Create cards to send to centres:",
+    "— doanh thu ngày N và công nợ phải nộp;": "— sales of day D and amounts due;", "— hóa đơn cước khách mới chuyển 1 phần và chưa chuyển khoản.": "— bills partly paid and unpaid by customers.",
+    "BCCS – doanh thu bán hàng": "BCCS – sales", "Payment – hóa đơn cước": "Payment – bills", "Tất cả đơn vị còn hóa đơn chưa thu": "All units with unpaid bills",
+    "Danh sách đầy đủ / Excel": "Full list / Excel", "Ảnh hiện tối đa 20 hóa đơn mỗi nhóm (cũ nhất trước); bản chữ và file Excel có đủ danh sách.": "Images show up to 20 invoices per group (oldest first); text and Excel have the full list.",
+    "Dùng": "Use", "Không có đơn vị nào cần nhắc.": "No unit needs a reminder.",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

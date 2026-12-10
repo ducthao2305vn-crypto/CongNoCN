@@ -1,22 +1,41 @@
 {% extends "base.html" %}{% block body %}
-<h2>Nhắc nộp tiền BCCS</h2>
-<div class="card"><form class="inline">
-<label>Ngày bán N<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label>
-<label>Đơn vị (ERP)<select name="unit" onchange="this.form.submit()"><option value="">Tất cả đơn vị có doanh thu hoặc còn nợ</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
-<button>Xem</button>{% if cards %}<a class="btn g" href="/nhac-no/zip?day={{day}}">Tải tất cả (ZIP ảnh + chữ)</a>{% endif %}</form>
-<p class="muted">Mỗi phiếu gồm: (1) doanh thu ngày N và chi tiết từng nhân viên bán, (2) công nợ còn tồn đến hết ngày N, phần quá hạn và từng ngày bán chưa nộp đủ. Dùng nút <b>Copy ảnh</b> rồi dán thẳng vào WhatsApp / Telegram / email, hoặc <b>Copy chữ</b> để gửi dạng tin nhắn — không cần chụp màn hình.</p></div>
-<style>.rcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(480px,1fr));gap:14px}.rc{background:#fff;border:1px solid #d6dbe0;border-radius:6px;padding:10px}
-.rc img{width:100%;border:1px solid #eee;border-radius:4px;display:block}.rc .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.rc textarea{display:none}</style>
-{% if not cards %}<p>Không có đơn vị nào có doanh thu hoặc còn nợ ngày này.</p>{% endif %}
+<style>
+/* TLM Design System: Brand-500 #FA4700 chỉ dùng cho tab đang chọn / nút chính; nền Gray-50, viền Gray-200 */
+.tlm{--brand:#FA4700;--brand50:#FFF4ED;--brand700:#A62900;--g50:#FAFAFA;--g200:#E9EAEB;--g500:#717680;--g600:#535862;--g900:#181D27;--navy:#001A79;color:var(--g900)}
+.tlm h2{font-weight:700;margin:4px 0 2px}.tlm .lead{color:var(--g600);margin:0 0 12px}
+.tlm .seg{display:inline-flex;border:1px solid var(--g200);border-radius:10px;overflow:hidden;background:#fff}
+.tlm .seg a{padding:9px 18px;text-decoration:none;color:var(--g600);font-weight:600}.tlm .seg a.on{background:var(--brand);color:#fff}
+.tlm .bar{display:flex;gap:12px;flex-wrap:wrap;align-items:end;background:#fff;border:1px solid var(--g200);border-radius:12px;padding:14px 16px;margin:12px 0}
+.tlm .bar label{display:flex;flex-direction:column;font-size:12px;color:var(--g600);gap:4px}
+.tlm .bar input,.tlm .bar select{border:1px solid #D5D7DA;border-radius:8px;padding:8px 10px;box-shadow:0 1px 2px rgba(10,13,18,.05)}
+.tlm .btn-p{background:var(--brand);color:#fff;border:none;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer;text-decoration:none}
+.tlm .btn-s{background:#fff;color:var(--g900);border:1px solid #D5D7DA;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
+.tlm .btn-s:hover{background:var(--g50)}
+.rcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(500px,1fr));gap:16px}
+.rc{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(10,13,18,.06)}
+.rc img{width:100%;border-radius:8px;display:block;border:1px solid var(--g200)}.rc .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}.rc textarea{display:none}
+.rc .st{font-size:12px;color:#067647}
+</style>
+<div class="tlm">
+<h2>🔔 Nhắc nộp tiền</h2>
+<p class="lead">Tạo phiếu gửi cho trung tâm: <b>BCCS</b> — doanh thu ngày N và công nợ phải nộp; <b>Payment</b> — hóa đơn cước khách mới chuyển 1 phần và chưa chuyển khoản.</p>
+<div class="seg"><a href="?kind=BCCS" class="{{'on' if kind=='BCCS'}}">BCCS – doanh thu bán hàng</a><a href="?kind=PAYMENT" class="{{'on' if kind=='PAYMENT'}}">Payment – hóa đơn cước</a></div>
+<form class="bar"><input type="hidden" name="kind" value="{{kind}}">
+<label>{{ 'Ngày bán N' if kind=='BCCS' else 'Tính đến ngày' }}<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label>
+<label>Đơn vị (ERP)<select name="unit" onchange="this.form.submit()"><option value="">{{ 'Tất cả đơn vị có doanh thu hoặc còn nợ' if kind=='BCCS' else 'Tất cả đơn vị còn hóa đơn chưa thu' }}</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
+<button class="btn-p">Xem</button>{% if cards %}<a class="btn-s" href="/nhac-no/zip?day={{day}}&kind={{kind}}">Tải tất cả (ZIP ảnh + chữ)</a>{% endif %}
+{% if kind=='PAYMENT' %}<a class="btn-s" href="/hd-chua-gach?asof={{day}}{{ '&unit=' ~ unit if unit }}">Danh sách đầy đủ / Excel</a>{% endif %}</form>
+<p class="muted">{% if kind=='PAYMENT' %}Ảnh hiện tối đa 20 hóa đơn mỗi nhóm (cũ nhất trước); bản chữ và file Excel có đủ danh sách. {% endif %}Dùng <b>Copy ảnh</b> rồi dán thẳng vào WhatsApp / Telegram / email, hoặc <b>Copy chữ</b> để gửi dạng tin nhắn — không cần chụp màn hình.</p>
+{% if not cards %}<p>Không có đơn vị nào cần nhắc.</p>{% endif %}
 <div class="rcards">{% for c in cards %}<div class="rc">
-<img loading="lazy" src="/nhac-no/png?day={{day}}&unit={{c.code|urlencode}}" alt="{{c.code}}">
-<div class="acts"><button onclick="copyImg(this,'{{c.code}}')">Copy ảnh</button>
-<a class="btn g" href="/nhac-no/png?day={{day}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
-<button class="btn g" onclick="copyTxt(this)">Copy chữ</button><span class="muted" style="align-self:center"></span></div>
-<textarea>{{c.text}}</textarea></div>{% endfor %}</div>
+<img loading="lazy" src="/nhac-no/png?day={{day}}&kind={{kind}}&unit={{c.code|urlencode}}" alt="{{c.code}}">
+<div class="acts"><button class="btn-p" onclick="copyImg(this)">Copy ảnh</button>
+<a class="btn-s" href="/nhac-no/png?day={{day}}&kind={{kind}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
+<button class="btn-s" onclick="copyTxt(this)">Copy chữ</button><span class="st"></span></div>
+<textarea>{{c.text}}</textarea></div>{% endfor %}</div></div>
 <script>
-function done(btn,t){var s=btn.parentNode.querySelector('span');s.textContent=t;setTimeout(function(){s.textContent=''},2500);}
-function copyImg(btn,code){var img=btn.closest('.rc').querySelector('img');
+function done(btn,t){var s=btn.parentNode.querySelector('.st');s.textContent=t;setTimeout(function(){s.textContent=''},2500);}
+function copyImg(btn){var img=btn.closest('.rc').querySelector('img');
  fetch(img.src).then(function(r){return r.blob()}).then(function(b){return navigator.clipboard.write([new ClipboardItem({'image/png':b})])})
  .then(function(){done(btn,'✓ Đã copy ảnh – dán (Ctrl+V) vào tin nhắn')}).catch(function(e){done(btn,'Không copy được ảnh, hãy dùng Tải ảnh')});}
 function copyTxt(btn){var t=btn.closest('.rc').querySelector('textarea').value;
