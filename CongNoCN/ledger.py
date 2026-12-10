@@ -21,14 +21,27 @@ def d(s):
     return date.fromisoformat(s)
 
 
+class Calendar(set):
+    """Tập ngày lễ + các thứ nghỉ trong tuần (0=Thứ Hai ... 5=Thứ Bảy, 6=Chủ nhật)."""
+    off = {5, 6}
+
+    def is_off(self, day):
+        return d(day).weekday() in self.off or day in self
+
+
 def holidays(con):
-    return {r[0] for r in con.execute("SELECT day FROM holidays")}
+    cal = Calendar(r[0] for r in con.execute("SELECT day FROM holidays"))
+    r = con.execute("SELECT value FROM settings WHERE key='off_weekdays'").fetchone()
+    cal.off = {int(x) for x in r[0].split(",") if x.strip()} if r else {5, 6}   # mặc định nghỉ Thứ Bảy + Chủ nhật
+    return cal
 
 
 def bccs_due(sale_day, hol):
-    """Hạn nộp doanh thu BCCS: ngày làm việc kế tiếp sau ngày bán (bỏ qua Chủ nhật và ngày lễ), trước 10h."""
+    """Hạn nộp doanh thu BCCS: ngày làm việc kế tiếp sau ngày bán (bỏ qua ngày nghỉ trong tuần và ngày lễ).
+    Doanh thu bán trong ngày nghỉ (Thứ 7, Chủ nhật, lễ) cũng dồn về ngày làm việc kế tiếp."""
+    off = getattr(hol, "off", {6})
     x = d(sale_day) + timedelta(days=1)
-    while x.weekday() == 6 or x.isoformat() in hol:
+    while x.weekday() in off or x.isoformat() in hol:
         x += timedelta(days=1)
     return x.isoformat()
 
@@ -558,3 +571,45 @@ def resolve_unit(con, code):
             return o["branch"]
     r = con.execute("SELECT code FROM branches WHERE upper(code)=?", (code,)).fetchone()
     return r[0] if r else None
+
+
+
+def today_check(con, day):
+    """Kiểm tra nộp tiền BCCS của ngày `day`: mỗi đơn vị (mã ERP) phải nộp hết doanh thu có hạn = `day`
+    (ngày làm việc trước + các ngày nghỉ dồn lại) trước mốc giờ; kèm nợ cũ quá hạn chưa nộp."""
+    hol = holidays(con)
+    comp = {r["branch"]: r for r in compliance(con, "2000-01-01", day, asof=day)}
+    cutoff = (con.execute("SELECT value FROM settings WHERE key='cutoff'").fetchone() or ["10:00"])[0]
+    out = []
+    for u in erp_options(con):
+        due_items, old = [], []
+        for b in u["branches"]:
+            for x in comp.get(b, {}).get("days", []):
+                if x["due"] == day:
+                    due_items.append(x)
+                elif x["due"] < day and x["left"] > 0.005:
+                    old.append(x)
+        need = sum(x["amount"] for x in due_items)
+        if need < 0.005 and not old:
+            continue
+        on_time = sum(x["paid_by_due"] for x in due_items)
+        paid = sum(x["paid"] for x in due_items)
+        left = need - paid
+        old_left = sum(x["left"] for x in old)
+        if need < 0.005:
+            st = "NONE"
+        elif need - on_time <= 0.005:
+            st = "OK"
+        elif left <= 0.005:
+            st = "LATE"          # nộp đủ nhưng sau mốc giờ
+        elif paid > 0.005:
+            st = "PART"
+        else:
+            st = "NOPAY"
+        out.append({"code": u["code"], "name": u["name"], "days": sorted(x["day"] for x in due_items),
+                    "need": need, "on_time": on_time, "paid": paid, "left": left, "status": st,
+                    "old_left": old_left, "old_days": sorted(x["day"] for x in old),
+                    "no_time": sum(x["no_time"] for x in due_items)})
+    order = {"NOPAY": 0, "PART": 1, "LATE": 2, "NONE": 3, "OK": 4}
+    out.sort(key=lambda r: (order[r["status"]], -(r["left"] + r["old_left"])))
+    return out, {"cutoff": cutoff, "is_off": hol.is_off(day), "off": hol.off}

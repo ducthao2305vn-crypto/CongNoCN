@@ -1,12 +1,28 @@
 {% extends "base.html" %}{% block body %}
-<h2>Ngày lễ</h2>
-<p class="muted">Ngày lễ và Chủ nhật không tính là ngày làm việc: doanh thu bán trước ngày nghỉ được nộp vào ngày làm việc kế tiếp. Ví dụ bán thứ Bảy → hạn nộp thứ Hai.</p>
-<div class="card"><form method="post" class="inline"><input type="hidden" name="action" value="cutoff">
+<h2>Lịch làm việc / ngày nghỉ</h2>
+<p class="muted">Doanh thu bán ngày N phải nộp vào <b>ngày làm việc kế tiếp</b>. Doanh thu bán vào ngày nghỉ (Thứ 7, Chủ nhật, ngày lễ) được <b>dồn lại</b> và nộp cùng vào ngày làm việc kế tiếp. Ví dụ nghỉ Thứ 7 + Chủ nhật: doanh thu Thứ 6, Thứ 7, Chủ nhật → hạn trước {{cutoff}} Thứ Hai.</p>
+<div class="card"><form method="post" class="inline"><input type="hidden" name="action" value="offdays"><input type="hidden" name="month" value="{{month}}">
+<b>Ngày nghỉ trong tuần:</b>{% for i,n in [(0,'Thứ 2'),(1,'Thứ 3'),(2,'Thứ 4'),(3,'Thứ 5'),(4,'Thứ 6'),(5,'Thứ 7'),(6,'Chủ nhật')] %}
+<label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" name="off" value="{{i}}" {{'checked' if i in off}}> {{n}}</label>{% endfor %}<button>Lưu</button></form>
+<form method="post" class="inline" style="margin-top:8px"><input type="hidden" name="action" value="cutoff">
 <label>Mốc giờ nộp tiền BCCS (ngày làm việc kế tiếp)<input type="time" name="cutoff" value="{{cutoff}}"></label><button>Lưu mốc giờ</button>
 <span class="muted">Nộp vào ngày hạn sau mốc này = trễ giờ.</span></form></div>
+<style>.calt{width:auto;border-collapse:separate;border-spacing:4px;background:none}.calt td,.calt th{border:none;text-align:center;width:118px;vertical-align:top}
+.cd{background:#fff;border:1px solid #d6dbe0;border-radius:6px;padding:6px;height:78px;cursor:pointer;font-size:12px;text-align:left}
+.cd .n{font-size:16px;font-weight:bold}.cd.off{background:#eceff1;color:#888}.cd.hol{background:#fdecea;border-color:#e6a49c}.cd.other{opacity:.35}
+.cd.due{box-shadow:inset 0 0 0 2px #1f6fb2}.cd .t{font-size:11px;color:#1f6fb2}.cd .h{color:#c0392b;font-weight:bold}</style>
+<div class="card"><div class="inline" style="display:flex;gap:10px;align-items:center"><a class="btn g" href="?month={{prev_m}}">◀</a><b style="font-size:18px">Tháng {{month[5:]}}/{{month[:4]}}</b><a class="btn g" href="?month={{next_m}}">▶</a>
+<span class="muted">Bấm vào 1 ngày để đặt / bỏ <b>ngày lễ</b>. Ô viền xanh: ngày phải nộp gộp doanh thu nhiều ngày.</span></div>
+<table class="calt"><tr>{% for n in ['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7','Chủ nhật'] %}<th>{{n}}</th>{% endfor %}</tr>
+{% for w in weeks %}<tr>{% for dd in w %}{% set isoff = (dd|weekday) in off %}
+<td><div class="cd {{'off' if isoff}} {{'hol' if dd in names}} {{'other' if dd[5:7]|int != mo}} {{'due' if dd in multi}}" onclick="tg('{{dd}}',{{'true' if dd in names else 'false'}})">
+<div class="n">{{dd[8:]|int}}</div>{% if dd in names %}<div class="h">Lễ{{': ' ~ names[dd] if names[dd]}}</div>{% elif isoff %}<div>Nghỉ</div>{% endif %}
+{% if dd in multi %}<div class="t">Nộp DT: {% for x in multi[dd] %}{{x[8:]}}{{ '' if loop.last else ', ' }}{% endfor %}</div>{% endif %}</div></td>{% endfor %}</tr>{% endfor %}</table></div>
+<form method="post" id="tgf"><input type="hidden" name="action" value="toggle"><input type="hidden" name="month" value="{{month}}"><input type="hidden" name="day"><input type="hidden" name="name"></form>
+<script>function tg(d,isHol){var f=document.getElementById('tgf');f.day.value=d;if(!isHol){var n=prompt('Tên ngày lễ '+d+' (có thể bỏ trống):','');if(n===null)return;f.name.value=n;}else if(!confirm('Bỏ ngày lễ '+d+'?'))return;f.submit();}</script>
 <div class="card"><form method="post">
-<label>Thêm ngày lễ, mỗi dòng 1 ngày: <b>Ngày | Tên</b> (dán từ Excel được)<br><textarea name="days" rows="6" style="width:420px" placeholder="25/12/2026	Christmas
+<label>Thêm nhiều ngày lễ, mỗi dòng 1 ngày: <b>Ngày | Tên</b> (dán từ Excel được)<br><textarea name="days" rows="4" style="width:420px" placeholder="25/12/2026	Christmas
 01/01/2027	New Year"></textarea></label><br><button>Lưu</button></form></div>
-<table style="width:auto"><tr><th>Ngày</th><th>Thứ</th><th>Tên</th><th></th></tr>
+<table style="width:auto"><tr><th>Ngày lễ</th><th>Thứ</th><th>Tên</th><th></th></tr>
 {% for r in rows %}<tr><td>{{r.day}}</td><td>{{ ['T2','T3','T4','T5','T6','T7','CN'][r.day|weekday] }}</td><td>{{r.name or ''}}</td><td><form method="post" style="display:inline"><input type="hidden" name="action" value="del"><input type="hidden" name="day" value="{{r.day}}"><button class="del">xóa</button></form></td></tr>{% endfor %}</table>
 {% endblock %}

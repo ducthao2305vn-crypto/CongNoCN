@@ -122,6 +122,7 @@ def home():
         batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
         tree, grand = ledger.erp_tree(con, db.SERVICES, d1, d2)
         comp = ledger.compliance(con, d1, d2)
+        tchk, _ = ledger.today_check(con, today())
         charts = {
             "bccs": ledger.daily_series(con, "BCCS", d1, d2),
             "pay": ledger.daily_series(con, "PAYMENT", d1, d2),
@@ -137,7 +138,7 @@ def home():
         staff_bccs = ledger.bccs_staff_revenue(con, d1, d2, bccs[0])
     first = date.today().replace(day=1)
     prev_end = first - timedelta(days=1)
-    return render_template("home.html", today_month=first.isoformat(), today_=today(),
+    return render_template("home.html", tchk=tchk, today_month=first.isoformat(), today_=today(),
                            prev_m1=prev_end.replace(day=1).isoformat(), prev_m2=prev_end.isoformat(), charts=charts, staff_pay=staff_pay, staff_bccs=staff_bccs, day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
                            tree=tree, grand=grand)
 
@@ -968,6 +969,21 @@ def remind_zip():
     return send_file(buf, as_attachment=True, download_name=f"NhacNo_{day}.zip", mimetype="application/zip")
 
 
+# ------------------------------------------------------------------ Kiểm tra nộp tiền hôm nay (BCCS)
+@app.route("/nop-hom-nay")
+def today_view():
+    day = request.args.get("day") or today()
+    with db.connect() as con:
+        rows, info = ledger.today_check(con, day)
+    if request.args.get("xlsx"):
+        data = [[r["code"], r["name"], ", ".join(r["days"]), r["need"], r["on_time"], r["paid"], r["left"],
+                 r["status"], r["old_left"]] for r in rows]
+        return xlsx(f"NopHomNay_{day}.xlsx", f"KIỂM TRA NỘP TIỀN BCCS NGÀY {day}",
+                    ["Mã ERP", "Đơn vị", "Doanh thu các ngày bán", "Phải nộp hôm nay", "Đã nộp đúng giờ",
+                     "Đã nộp", "Còn thiếu", "Trạng thái", "Nợ cũ quá hạn"], data)
+    return render_template("today.html", rows=rows, info=info, day=day)
+
+
 # ------------------------------------------------------------------ Tuân thủ nộp tiền BCCS
 @app.route("/tuan-thu")
 def compliance():
@@ -1006,6 +1022,17 @@ def holidays_view():
                     con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cutoff',?)", (tm,))
                 flash(err or f"Mốc giờ nộp: {tm}", "err" if err else "ok")
                 return redirect(url_for("holidays_view"))
+            if f.get("action") == "offdays":
+                con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('off_weekdays',?)",
+                            (",".join(sorted(f.getlist("off"))),))
+                flash("Đã lưu ngày nghỉ trong tuần", "ok")
+                return redirect(url_for("holidays_view", month=f.get("month")))
+            if f.get("action") == "toggle":
+                if con.execute("SELECT 1 FROM holidays WHERE day=?", (f["day"],)).fetchone():
+                    con.execute("DELETE FROM holidays WHERE day=?", (f["day"],))
+                else:
+                    con.execute("INSERT INTO holidays(day,name) VALUES(?,?)", (f["day"], f.get("name", "").strip()))
+                return redirect(url_for("holidays_view", month=f.get("month")))
             if f.get("action") == "del":
                 con.execute("DELETE FROM holidays WHERE day=?", (f["day"],))
             else:
@@ -1024,7 +1051,31 @@ def holidays_view():
             return redirect(url_for("holidays_view"))
         rows = con.execute("SELECT * FROM holidays ORDER BY day DESC").fetchall()
         cutoff = (con.execute("SELECT value FROM settings WHERE key='cutoff'").fetchone() or ["10:00"])[0]
-    return render_template("holidays.html", rows=rows, cutoff=cutoff)
+        cal = ledger.holidays(con)
+    month = request.args.get("month") or date.today().strftime("%Y-%m")
+    y, mo = map(int, month.split("-"))
+    first = date(y, mo, 1)
+    weeks, x = [], first - timedelta(days=first.weekday())
+    while x.month == mo or x < first or len(weeks) == 0 or (weeks and len(weeks[-1]) < 7):
+        if not weeks or len(weeks[-1]) == 7:
+            if x.month != mo and x > first:
+                break
+            weeks.append([])
+        weeks[-1].append(x.isoformat())
+        x += timedelta(days=1)
+    prev_m = (first - timedelta(days=1)).strftime("%Y-%m")
+    next_m = (first + timedelta(days=32)).strftime("%Y-%m")
+    names = {r["day"]: r["name"] for r in rows}
+    dues = {}
+    x = date.fromisoformat(weeks[0][0]) - timedelta(days=10)      # gồm cả ngày bán cuối tháng trước
+    while x.isoformat() <= weeks[-1][-1]:
+        dues.setdefault(ledger.bccs_due(x.isoformat(), cal), []).append(x.isoformat())
+        x += timedelta(days=1)
+    # ngày làm việc phải nộp gộp nhiều ngày bán (sau cuối tuần / lễ)
+    multi = {k: v for k, v in dues.items() if len(v) > 1}
+    return render_template("holidays.html", rows=rows, cutoff=cutoff, weeks=weeks, month=month, mo=mo, cal=cal,
+                           names=names, prev_m=prev_m, next_m=next_m, off=cal.off,
+                           multi={k: sorted(set(v)) for k, v in multi.items()})
 
 
 # ------------------------------------------------------------------ Sao kê ngân hàng (chỉ đối chiếu)

@@ -34,7 +34,8 @@ tr.nv{display:none;background:#fbfcfd;font-size:13px;color:#444} table.shownv tr
 <a href="/" class="{{'on' if request.path=='/'}}">📊 Tổng quan</a>
 <a href="/nop-tien" class="{{'on' if request.path.startswith('/nop-tien')}}">💵 Nhập tiền nộp</a>
 <a href="/nhac-no" class="{{'on' if request.path.startswith('/nhac-no')}}">🔔 Nhắc nộp tiền</a>
-<div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/tuan-thu') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
+<div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/tuan-thu') or (request.path=='/nop-hom-nay') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
+<a href="/nop-hom-nay" class="{{'on' if request.path=='/nop-hom-nay'}}">Kiểm tra nộp tiền hôm nay (BCCS)</a>
 <a href="/tuan-thu" class="{{'on' if request.path=='/tuan-thu'}}">Tuân thủ nộp tiền BCCS</a>
 <a href="/bao-cao-erp" class="{{'on' if request.path=='/bao-cao-erp'}}">Báo cáo ERP</a>
 <a href="/bao-cao?service=BCCS" class="{{'on' if request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS'}}">Báo cáo BCCS</a>
@@ -50,7 +51,7 @@ tr.nv{display:none;background:#fbfcfd;font-size:13px;color:#444} table.shownv tr
 <div class="dd {{'on' if (request.path=='/chi-nhanh') or (request.path=='/erp') or (request.path=='/ngay-le') or (request.path=='/mapping/PAYMENT') or (request.path=='/mapping/BCCS')}}"><span class="ddh" tabindex="0">⚙️ Cấu hình ▾</span><div class="ddm">
 <a href="/chi-nhanh" class="{{'on' if request.path=='/chi-nhanh'}}">Chi nhánh / Số dư đầu</a>
 <a href="/erp" class="{{'on' if request.path=='/erp'}}">Đối tượng ERP</a>
-<a href="/ngay-le" class="{{'on' if request.path=='/ngay-le'}}">Ngày lễ</a>
+<a href="/ngay-le" class="{{'on' if request.path=='/ngay-le'}}">Lịch nghỉ / ngày lễ</a>
 <a href="/mapping/PAYMENT" class="{{'on' if request.path=='/mapping/PAYMENT'}}">Mapping Payment</a>
 <a href="/mapping/BCCS" class="{{'on' if request.path=='/mapping/BCCS'}}">NV BCCS (tham khảo)</a>
 </div></div>

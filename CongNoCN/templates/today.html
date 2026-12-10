@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block body %}
+<h2>Kiểm tra nộp tiền BCCS ngày {{day}}</h2>
+<div class="card"><form class="inline"><label>Ngày kiểm tra<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label><button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form>
+<p class="muted">Mỗi đơn vị phải nộp hết doanh thu có <b>hạn nộp = ngày {{day}}</b> trước {{info.cutoff}} (doanh thu ngày làm việc trước, cộng các ngày nghỉ dồn lại). Cột "Nợ cũ quá hạn" là doanh thu các ngày trước nữa vẫn chưa nộp đủ. Chỉ áp dụng BCCS — Payment theo dõi theo hóa đơn.</p>
+{% if info.is_off %}<p class="bad">Ngày {{day}} là ngày nghỉ — không có hạn nộp; doanh thu dồn sang ngày làm việc kế tiếp.</p>{% endif %}</div>
+{% set cnt = {'OK':0,'LATE':0,'PART':0,'NOPAY':0} %}{% for r in rows %}{% if r.status in cnt %}{% set _ = cnt.update({r.status: cnt[r.status]+1}) %}{% endif %}{% endfor %}
+<div class="sumbox" style="display:flex;gap:10px;margin:8px 0">
+<div class="card" style="margin:0"><span class="ok">✓ Nộp đủ đúng giờ</span><b style="font-size:20px;display:block">{{cnt.OK}}</b></div>
+<div class="card" style="margin:0"><span style="color:#d68910">⏰ Nộp đủ nhưng sau {{info.cutoff}}</span><b style="font-size:20px;display:block">{{cnt.LATE}}</b></div>
+<div class="card" style="margin:0"><span style="color:#d68910">◐ Nộp thiếu</span><b style="font-size:20px;display:block">{{cnt.PART}}</b></div>
+<div class="card" style="margin:0"><span class="bad">✗ Chưa nộp</span><b style="font-size:20px;display:block">{{cnt.NOPAY}}</b></div></div>
+<table><tr><th>Mã ERP</th><th>Đơn vị</th><th>Doanh thu các ngày bán</th><th class="n">Phải nộp hôm nay</th><th class="n">Đã nộp đúng giờ</th><th class="n">Đã nộp</th><th class="n">Còn thiếu</th><th>Trạng thái</th><th class="n">Nợ cũ quá hạn</th><th></th></tr>
+{% for r in rows %}<tr><td><b>{{r.code}}</b></td><td>{{r.name}}</td><td>{% for x in r.days %}{{x[8:]}}/{{x[5:7]}}{{ '' if loop.last else ', ' }}{% endfor %}</td>
+<td class="n"><b>{{r.need|m}}</b></td><td class="n">{{r.on_time|m}}</td><td class="n">{{r.paid|m}}</td><td class="n {{'bad' if r.left>0.005}}">{{r.left|m}}</td>
+<td>{% if r.status=='OK' %}<span class="ok">✓ Nộp đủ</span>{% if r.no_time>0.005 %} <span class="muted">(chưa có giờ)</span>{% endif %}{% elif r.status=='LATE' %}<span style="color:#d68910">⏰ Đủ, sau {{info.cutoff}}</span>{% elif r.status=='PART' %}<span style="color:#d68910">◐ Nộp thiếu</span>{% elif r.status=='NOPAY' %}<span class="bad">✗ Chưa nộp</span>{% else %}<span class="muted">Không có DT phải nộp</span>{% endif %}</td>
+<td class="n {{'bad' if r.old_left>0.005}}">{{r.old_left|m}}{% if r.old_days %}<div class="muted">từ {{r.old_days[0][8:]}}/{{r.old_days[0][5:7]}}</div>{% endif %}</td>
+<td><a href="/nhac-no?day={{r.days[-1] if r.days else day}}&unit={{r.code|urlencode}}">nhắc</a></td></tr>{% endfor %}</table>
+{% if not rows %}<p>Không có đơn vị nào phải nộp tiền ngày này.</p>{% endif %}
+{% endblock %}

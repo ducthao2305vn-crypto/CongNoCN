@@ -11,6 +11,10 @@
 <style>.kpi{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.kpi .card{min-width:200px;margin:0}.kpi b{font-size:20px;display:block}
 .tabs{display:flex;gap:4px;border-bottom:2px solid #1f3b57;margin-top:8px}.tabs a{padding:8px 14px;background:#dfe6ee;color:#1f3b57;text-decoration:none;border-radius:4px 4px 0 0;cursor:pointer}.tabs a.on{background:#1f3b57;color:#fff}
 .pane{display:none;padding-top:10px}.pane.on{display:block}</style>
+{% set tn = tchk|selectattr('status','in',['NOPAY','PART'])|list %}
+<div class="card" style="border-left:4px solid {{'#c0392b' if tn else '#1e8449'}};margin-top:10px"><b>Nộp tiền BCCS hôm nay ({{today_}}):</b>
+{% if tn %}<span class="bad">{{tn|length}} đơn vị chưa nộp đủ – thiếu {{ tn|sum(attribute='left')|m }}</span>{% else %}<span class="ok">tất cả đơn vị đã nộp đủ (hoặc không có hạn nộp hôm nay)</span>{% endif %}
+· <a href="/nop-hom-nay">xem chi tiết</a></div>
 <div class="kpi">
 <div class="card">BCCS – dư nợ cuối kỳ<b>{{bccs[1].closing|m}}</b><span class="muted">Doanh thu {{bccs[1].rev|m}} · Đã nộp {{bccs[1].dep|m}}</span></div>
 <div class="card">BCCS – quá hạn (sau 10h N+1)<b class="{{'bad' if bccs[1].overdue>0.005}}">{{bccs[1].overdue|m}}</b></div>
