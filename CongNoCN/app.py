@@ -1038,10 +1038,11 @@ def remind_view():
     with db.connect() as con:
         units = ledger.erp_options(con)
         cards, _, ftxt = _remind_cards(con, kind, d1, d2, unit, op)
+    view = request.args.get("view") or ("inv" if kind == "PAYMENT" else "period")
     for c in cards:
-        c["text"] = ftxt(c, lang())
+        c["text"] = ftxt(c, lang(), view) if kind == "BCCS" else ftxt(c, lang())
     return render_template("remind.html", cards=cards, d1=d1, d2=d2, unit=unit or "", units=units, kind=kind, op=op,
-                           view=request.args.get("view", "inv"),
+                           view=view,
                            qs=f"kind={kind}&d1={d1}&d2={d2}&op={'1' if op else '0'}")
 
 
@@ -1052,8 +1053,8 @@ def remind_png():
         cards, fpng, _ = _remind_cards(con, kind, d1, d2, unit, op)
     if not cards:
         return "not found", 404
-    view = request.args.get("view", "inv")
-    data = fpng(cards[0], lang(), view) if kind == "PAYMENT" else fpng(cards[0], lang())
+    view = request.args.get("view") or ("inv" if kind == "PAYMENT" else "period")
+    data = fpng(cards[0], lang(), view)
     return send_file(io.BytesIO(data), mimetype="image/png",
                      download_name=f"Nhac{kind}_{unit}_{d1}_{d2}.png", as_attachment=bool(request.args.get("dl")))
 
@@ -1068,11 +1069,11 @@ def remind_zip():
     sel = _units_param()
     if sel:
         cards = [c for c in cards if c["code"] in sel]
-    view = request.args.get("view", "inv")
+    view = request.args.get("view") or ("inv" if kind == "PAYMENT" else "period")
     with zipfile.ZipFile(buf, "w") as z:
         for c in cards:
-            z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.png", fpng(c, lang(), view) if kind == "PAYMENT" else fpng(c, lang()))
-            z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.txt", ftxt(c, lang()))
+            z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.png", fpng(c, lang(), view))
+            z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.txt", ftxt(c, lang(), view) if kind == "BCCS" else ftxt(c, lang()))
     buf.seek(0)
     return send_file(buf, as_attachment=True, download_name=f"Nhac{kind}_{d1}_{d2}.zip", mimetype="application/zip")
 

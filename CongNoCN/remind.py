@@ -21,6 +21,9 @@ def build(con, d1, d2=None, unit=None, with_opening=True, asof=None):
     cutoff = (con.execute("SELECT value FROM settings WHERE key='cutoff'").fetchone() or ["10:00"])[0]
     units = [u for u in ledger.erp_options(con) if not unit or u["code"] == unit]
     comp = {r["branch"]: r for r in ledger.compliance(con, "2000-01-01", d2, asof=asof)}
+    sm = {r["branch"]: r for r in ledger.summary(con, "BCCS", d1, d2)[0]}      # dư nợ đầu kỳ (trước d1) + DT kỳ
+    depall = {r[0]: r[1] for r in con.execute("SELECT branch_code, SUM(amount) FROM deposits WHERE service='BCCS' "
+                                               "AND dep_date BETWEEN ? AND ? GROUP BY branch_code", (d1, asof))}
     rev = {}
     for dt, br, amt in ledger.revenue_rows(con, "BCCS", d2):
         if dt >= d1:
@@ -41,9 +44,27 @@ def build(con, d1, d2=None, unit=None, with_opening=True, asof=None):
                     unpaid.append({"day": x["day"], "due": x["due"], "amount": x["amount"], "left": x["left"], "late": late,
                                    "old": x["day"] < d1})
         unpaid.sort(key=lambda x: x["day"])
+        # (1) doanh thu kỳ đã nộp chưa: tiền nộp phân bổ FIFO cho từng ngày bán trong kỳ
+        pdays = [x for b in brs for x in comp.get(b, {}).get("days", []) if d1 <= x["day"] <= d2]
+        p_paid = sum(x["paid"] for x in pdays)
+        p_ontime = sum(x["paid_by_due"] for x in pdays)
+        p_left = sum(x["left"] for x in pdays)
+        p_sales = sum(x["amount"] for x in pdays)
+        if p_sales <= 0.005:
+            pst = "NONE"
+        elif p_left <= 0.005:
+            pst = "OK" if p_sales - p_ontime <= 0.005 else "LATE"
+        elif p_paid > 0.005:
+            pst = "PART"
+        else:
+            pst = "NOPAY"
+        # (2) số dư: đầu kỳ (trước d1) + doanh thu kỳ − đã nộp (từ d1 đến asof) = còn lại
+        ob = sum((sm[b]["opening"] if b in sm else 0.0) for b in brs)
+        dep_all = sum(depall.get(b, 0.0) for b in brs)
+        bal = {"opening": ob, "sales": sales, "dep": dep_all, "closing": ob + sales - dep_all}
         closing = sum(x["left"] for x in unpaid) + opening_left
         overdue = sum(x["left"] for x in unpaid if x["late"] > 0) + opening_left
-        if abs(sales) < 0.005 and closing < 0.005 and not unit:
+        if abs(sales) < 0.005 and closing < 0.005 and abs(bal["closing"]) < 0.005 and not unit:
             continue
         ph = ",".join("?" * len(brs))
         staff = [dict(r) for r in con.execute(
@@ -58,7 +79,8 @@ def build(con, d1, d2=None, unit=None, with_opening=True, asof=None):
         cards.append({"cutoff": cutoff, "code": u["code"], "name": u["name"], "day": d2, "d1": d1, "d2": d2, "asof": asof,
                       "due": due, "sales": sales, "staff": staff, "closing": closing, "overdue": overdue,
                       "dep_today": dep, "unpaid": unpaid, "opening_left": opening_left if abs(opening_left) > 0.005 else 0.0,
-                      "with_opening": with_opening})
+                      "with_opening": with_opening, "p_paid": p_paid, "p_ontime": p_ontime, "p_left": p_left,
+                      "p_sales": p_sales, "p_status": pst, "bal": bal, "p_days": sorted(pdays, key=lambda x: x["day"])})
     cards.sort(key=lambda c: -c["closing"])
     return cards
 
@@ -79,9 +101,30 @@ def money(v):
     return f"{v:,.2f}"
 
 
-def text(card, lang="vi"):
+def text(card, lang="vi", view="period"):
     """Nội dung dạng chữ (dán vào tin nhắn)."""
     T = (lambda vi, en: en) if lang == "en" else (lambda vi, en: vi)
+    if view in ("period", "balance"):
+        pr = _period(card, T)
+        stn = (ST_EN if lang == "en" else ST_VI)[card["p_status"]]
+        L = [T("NHẮC NỘP TIỀN BÁN HÀNG", "SALES DEPOSIT REMINDER") + f" – {card['code']} {card['name']}",
+             T(f"Kỳ bán {pr} · tình trạng đến {_dmy(card['asof'])}", f"Sales {pr} · as of {_dmy(card['asof'])}"), ""]
+        if view == "period":
+            L.append(T(f"Doanh thu {money(card['p_sales'])} · đã nộp {money(card['p_paid'])} · còn thiếu {money(card['p_left'])} → {stn}",
+                       f"Sales {money(card['p_sales'])} · paid {money(card['p_paid'])} · short {money(card['p_left'])} → {stn}"))
+            for x in card["p_days"]:
+                L.append(T(f"   - Bán {_dmy(x['day'])}: DT {money(x['amount'])}, đã nộp {money(x['paid'])}, còn {money(x['left'])}",
+                           f"   - Sold {_dmy(x['day'])}: sales {money(x['amount'])}, paid {money(x['paid'])}, left {money(x['left'])}"))
+            L.append(T("Nhân viên bán:", "Salespeople:"))
+            L += [f"   - {s['code']} {s['name']}: {money(s['amt'])}" for s in card["staff"]]
+        else:
+            b = card["bal"]
+            L += [T(f"Dư nợ đầu kỳ: {money(b['opening'])}", f"Opening balance: {money(b['opening'])}"),
+                  T(f"+ Doanh thu kỳ: {money(b['sales'])}", f"+ Period sales: {money(b['sales'])}"),
+                  T(f"− Đã nộp ({_dmy(card['d1'])} → {_dmy(card['asof'])}): {money(b['dep'])}", f"− Deposited ({_dmy(card['d1'])} → {_dmy(card['asof'])}): {money(b['dep'])}"),
+                  T(f"= Còn lại phải nộp: {money(b['closing'])}", f"= Remaining due: {money(b['closing'])}")]
+        L += ["", T("Đề nghị trung tâm nộp đủ tiền đúng hạn. Xin cảm ơn!", "Please deposit in full on time. Thank you!")]
+        return "\n".join(L)
     pr = _period(card, T)
     L = [T("NHẮC NỘP TIỀN BÁN HÀNG", "SALES DEPOSIT REMINDER") + f" – {card['code']} {card['name']}",
          T(f"Kỳ bán: {pr}", f"Sales period: {pr}") +
@@ -197,8 +240,50 @@ def render(kicker, title, subtitle, kpis, sections, footer, lang="vi"):
     return buf.getvalue()
 
 
-def png(card, lang="vi"):
+ST_VI = {"OK": "Đã nộp đủ đúng hạn", "LATE": "Đã nộp đủ (trễ)", "PART": "Nộp thiếu", "NOPAY": "Chưa nộp", "NONE": "Không có DT"}
+ST_EN = {"OK": "Paid in full on time", "LATE": "Paid in full (late)", "PART": "Short", "NOPAY": "Not paid", "NONE": "No sales"}
+
+
+def png(card, lang="vi", view="period"):
+    """view: period = doanh thu kỳ đã nộp chưa · balance = đầu kỳ / đã nộp / còn lại · full = như cũ."""
     T = (lambda vi, en: en) if lang == "en" else (lambda vi, en: vi)
+    pr = _period(card, T)
+    stn = (ST_EN if lang == "en" else ST_VI)[card["p_status"]]
+    stc = {"OK": "good", "LATE": "warn", "PART": "warn", "NOPAY": "bad", "NONE": None}[card["p_status"]]
+    head = T(f"Kỳ bán: {pr}  ·  Hạn nộp: trước {card['cutoff']} {_dmy(card['due'])}  ·  Tình trạng đến {_dmy(card['asof'])}",
+             f"Sales: {pr}  ·  Due: before {card['cutoff']} {_dmy(card['due'])}  ·  Status as of {_dmy(card['asof'])}")
+    if view == "period":
+        rows = []
+        for x in card["p_days"]:
+            st = ("good" if x["left"] <= 0.005 else ("warn" if x["paid"] > 0.005 else "bad"))
+            rows.append((T(f"Bán ngày {_dmy(x['day'])}", f"Sold {_dmy(x['day'])}"),
+                         T(f"doanh thu {money(x['amount'])} · đã nộp {money(x['paid'])} · hạn {_dmy(x['due'])}",
+                           f"sales {money(x['amount'])} · paid {money(x['paid'])} · due {_dmy(x['due'])}"),
+                         T("còn ", "left ") + money(x["left"]) if x["left"] > 0.005 else T("đủ", "paid"), st))
+        s1 = {"title": T(f"Doanh thu bán {pr} – đã nộp chưa?", f"Sales {pr} – paid?"), "right": stn, "rows": rows or [(T("Không có doanh thu", "No sales"), "", "", "muted")]}
+        s2 = {"title": T("Nhân viên bán trong kỳ", "Salespeople in the period"), "right": money(card["sales"]),
+              "rows": [(s["code"], s["name"], money(s["amt"]), None) for s in card["staff"]] or [(T("(không có chi tiết)", "(no detail)"), "", "", "muted")]}
+        kpis = [(T("Doanh thu kỳ", "Period sales"), money(card["p_sales"]), None),
+                (T("Đã nộp", "Paid"), money(card["p_paid"]), "good" if card["p_paid"] > 0.005 else None),
+                (T("Còn thiếu", "Shortfall"), money(card["p_left"]), "bad" if card["p_left"] > 0.005 else "good")]
+        return render(T("Nhắc nộp tiền · doanh thu kỳ", "Deposit reminder · period sales") + f" · {stn}", f"{card['code']} – {card['name']}", head,
+                      kpis, [s1, s2], T("Đề nghị trung tâm nộp đủ doanh thu kỳ này. Xin cảm ơn!", "Please deposit this period’s sales in full. Thank you!"), lang)
+    if view == "balance":
+        b = card["bal"]
+        rows = [(T(f"Dư nợ đầu kỳ (đến hết {_dmy(ledger.prev_day(card['d1']))})", f"Opening balance (to {_dmy(ledger.prev_day(card['d1']))})"), "", money(b["opening"]), "bad" if b["opening"] > 0.005 else None),
+                (T(f"+ Doanh thu bán {pr}", f"+ Sales {pr}"), "", money(b["sales"]), None),
+                (T(f"− Đã nộp {_dmy(card['d1'])} → {_dmy(card['asof'])}", f"− Deposited {_dmy(card['d1'])} → {_dmy(card['asof'])}"), "", money(b["dep"]), "good"),
+                (T("= Còn lại phải nộp", "= Remaining due"), "", money(b["closing"]), "bad" if b["closing"] > 0.005 else "good")]
+        s1 = {"title": T("Đối chiếu công nợ", "Balance reconciliation"), "right": money(b["closing"]), "rows": rows}
+        s2 = {"title": T("Chi tiết còn nợ theo ngày bán", "Outstanding by sales day"), "right": money(card["closing"]),
+              "rows": ([(T("Số dư đầu kỳ chưa nộp", "Unpaid opening balance"), "", money(card["opening_left"]), "bad")] if card["opening_left"] else []) +
+                      [(T(f"Bán ngày {_dmy(x['day'])}", f"Sold {_dmy(x['day'])}"), T(f"quá hạn {x['late']} ngày", f"overdue {x['late']} days") if x["late"] else T(f"hạn {_dmy(x['due'])}", f"due {_dmy(x['due'])}"),
+                        money(x["left"]), "bad" if x["late"] else None) for x in card["unpaid"]] or [(T("Không còn nợ", "Nothing outstanding"), "", "", "good")]}
+        kpis = [(T("Đầu kỳ", "Opening"), money(b["opening"]), "bad" if b["opening"] > 0.005 else None),
+                (T("Đã nộp", "Deposited"), money(b["dep"]), "good"),
+                (T("Còn lại", "Remaining"), money(b["closing"]), "bad" if b["closing"] > 0.005 else "good")]
+        return render(T("Nhắc nộp tiền · số dư công nợ", "Deposit reminder · balance"), f"{card['code']} – {card['name']}", head,
+                      kpis, [s1, s2], T("Đề nghị trung tâm nộp đủ số còn lại. Xin cảm ơn!", "Please deposit the remaining amount. Thank you!"), lang)
     pr = _period(card, T)
     s1 = {"title": T(f"1. Doanh thu kỳ {pr}", f"1. Sales {pr}"), "right": money(card["sales"]),
           "rows": [(s["code"], s["name"], money(s["amt"]), None) for s in card["staff"]]
@@ -428,10 +513,13 @@ def xlsx_export(cards, kind, lang="vi", summary_only=False):
         ws = wb.active
         ws.title = T("Tong hop", "Summary")
         sheet(ws, T(f"NHẮC NỘP TIỀN BÁN HÀNG BCCS – kỳ bán {pr}", f"BCCS SALES DEPOSIT REMINDER – {pr}"),
-              [T("Mã ERP", "ERP code"), T("Đơn vị", "Unit"), T("Doanh thu kỳ", "Period sales"), T("Đã nộp từ đầu kỳ", "Deposited since start"),
-               T("Số dư đầu kỳ / nợ cũ", "Opening / earlier"), T("Còn phải nộp", "Still due"), T("Trong đó quá hạn", "Overdue"), T("Hạn nộp", "Due")],
-              [[c["code"], c["name"], c["sales"], c["dep_today"], c["opening_left"] + sum(x["left"] for x in c["unpaid"] if x.get("old")),
-                c["closing"], c["overdue"], f"{c['due']} {c['cutoff']}"] for c in cards])
+              [T("Mã ERP", "ERP code"), T("Đơn vị", "Unit"), T("Doanh thu kỳ", "Period sales"), T("DT kỳ đã nộp", "Period paid"),
+               T("DT kỳ còn thiếu", "Period shortfall"), T("Trạng thái kỳ", "Period status"),
+               T("Dư nợ đầu kỳ", "Opening balance"), T("Đã nộp (từ đầu kỳ)", "Deposited (since start)"), T("Còn lại", "Remaining"),
+               T("Trong đó quá hạn", "Overdue"), T("Hạn nộp", "Due")],
+              [[c["code"], c["name"], c["p_sales"], c["p_paid"], c["p_left"], (ST_EN if lang == "en" else ST_VI)[c["p_status"]],
+                c["bal"]["opening"], c["bal"]["dep"], c["bal"]["closing"], c["overdue"], f"{c['due']} {c['cutoff']}"]
+               for c in sorted(cards, key=lambda c: ({"NOPAY": 0, "PART": 1, "LATE": 2, "OK": 3, "NONE": 4}[c["p_status"]], -c["p_left"]))])
         if summary_only:
             buf = io.BytesIO()
             wb.save(buf)

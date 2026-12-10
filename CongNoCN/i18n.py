@@ -414,6 +414,12 @@ EN = {
     "⬇ Excel đầy đủ – tất cả đơn vị": "⬇ Full Excel – all units", "⬇ Chỉ bảng tổng hợp – tất cả đơn vị": "⬇ Summary only – all units",
     "Tải ZIP ảnh + chữ (đơn vị đã chọn)": "ZIP images + text (selected units)", "Chọn đơn vị:": "Select units:", "tất cả": "all", "bỏ hết": "none",
     "Xem theo ngày": "View by day", "Xem theo hóa đơn": "View by invoice", "Chưa chọn đơn vị nào": "No unit selected",
+    "Kiểu phiếu": "Card type", "1. Doanh thu kỳ đã nộp chưa?": "1. Period sales paid?", "2. Đầu kỳ – đã nộp – còn lại": "2. Opening – paid – remaining",
+    "Đầy đủ (như cũ)": "Full (as before)", ": đã nộp chưa?": ": paid?", "đơn vị chưa nộp đủ": "units not fully paid", "– thiếu": "– short",
+    "Doanh thu bán ": "Sales ", "Đã nộp (từ đầu kỳ)": "Deposited (since start)", "Còn lại": "Remaining", "✓ Đã nộp đủ": "✓ Paid", "⏰ Đủ (trễ)": "⏰ Paid (late)",
+    "Không có DT": "No sales",
+    "Đã nộp / còn thiếu của doanh thu kỳ: tiền nộp trả cho nợ cũ trước, rồi đến ngày bán cũ nhất (FIFO). Dư nợ đầu kỳ = nợ đến hết ngày trước kỳ; Còn lại = đầu kỳ + doanh thu kỳ − đã nộp (từ ngày đầu kỳ đến hôm nay).":
+        "Period paid / shortfall: deposits pay earlier debt first, then the oldest sales day (FIFO). Opening = debt up to the day before the period; Remaining = opening + period sales − deposits (from the first day of the period to today).",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",
