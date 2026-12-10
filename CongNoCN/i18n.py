@@ -403,6 +403,12 @@ EN = {
     "BCCS – doanh thu bán hàng": "BCCS – sales", "Payment – hóa đơn cước": "Payment – bills", "Tất cả đơn vị còn hóa đơn chưa thu": "All units with unpaid bills",
     "Danh sách đầy đủ / Excel": "Full list / Excel", "Ảnh hiện tối đa 20 hóa đơn mỗi nhóm (cũ nhất trước); bản chữ và file Excel có đủ danh sách.": "Images show up to 20 invoices per group (oldest first); text and Excel have the full list.",
     "Dùng": "Use", "Không có đơn vị nào cần nhắc.": "No unit needs a reminder.",
+    "Ngày bán từ": "Sales from", "Ngày gạch nợ từ": "Collected from", "Gồm số dư đầu kỳ / nợ cũ": "Include opening / earlier debt",
+    "Gồm HĐ còn nợ trước kỳ": "Include earlier outstanding invoices", "Hôm qua (N-1)": "Yesterday (D-1)", "⬇ Xuất Excel để đôn đốc": "⬇ Export Excel for follow-up",
+    "Mặc định kỳ = ngày hôm qua (N-1). Bỏ tích \"số dư đầu kỳ\" thì chỉ nhắc phần doanh thu phát sinh trong kỳ chưa nộp; tích thì nhắc cả nợ cũ. Tình trạng nộp tính đến hôm nay.":
+        "Default period = yesterday (D-1). Untick \"opening\" to remind only unpaid sales of the period; tick to include earlier debt. Payment status is as of today.",
+    "Lọc HĐ có ngày gạch nợ trong kỳ còn chưa thanh toán / thanh toán thiếu; tích để thêm HĐ trước kỳ còn nợ.":
+        "Lists invoices collected in the period that are unpaid / partly paid; tick to add earlier outstanding invoices.",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

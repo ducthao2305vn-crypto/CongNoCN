@@ -467,6 +467,7 @@ def compliance(con, d1, d2, asof=None):
                 if q[k][1] <= 0.005:
                     k += 1
         days = []
+        op_left = sum(it["amount"] - it["paid"] for it in items if it["opening"])
         for it in items:
             if it["opening"] or not (d1 <= it["day"] <= d2):
                 continue
@@ -486,13 +487,13 @@ def compliance(con, d1, d2, asof=None):
                 late_days = (d(asof) - d(it["due"])).days
             days.append({**it, "status": st, "short": short, "late_days": late_days,
                          "left": it["amount"] - it["paid"]})
-        if not days:
+        if not days and op_left <= 0.005:
             continue
         judged = [x for x in days if x["status"] != "PENDING"]
         n_ok = sum(1 for x in judged if x["status"] == "OK")
         amt_j = sum(x["amount"] for x in judged)
         out.append({
-            "branch": br, "name": names.get(br, br), "erp": emap.get(br, ("", ""))[0], "days": days,
+            "branch": br, "name": names.get(br, br), "erp": emap.get(br, ("", ""))[0], "days": days, "opening_left": op_left,
             "n": len(judged), "n_ok": n_ok, "n_late": sum(1 for x in judged if x["status"] == "LATE"),
             "n_over": sum(1 for x in judged if x["status"] == "OVERDUE"),
             "n_after": sum(1 for x in judged if x["status"] == "LATE" and x["late_days"] == 0),

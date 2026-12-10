@@ -21,16 +21,19 @@
 <p class="lead">Tạo phiếu gửi cho trung tâm: <b>BCCS</b> — doanh thu ngày N và công nợ phải nộp; <b>Payment</b> — hóa đơn cước khách mới chuyển 1 phần và chưa chuyển khoản.</p>
 <div class="seg"><a href="?kind=BCCS" class="{{'on' if kind=='BCCS'}}">BCCS – doanh thu bán hàng</a><a href="?kind=PAYMENT" class="{{'on' if kind=='PAYMENT'}}">Payment – hóa đơn cước</a></div>
 <form class="bar"><input type="hidden" name="kind" value="{{kind}}">
-<label>{{ 'Ngày bán N' if kind=='BCCS' else 'Tính đến ngày' }}<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label>
-<label>Đơn vị (ERP)<select name="unit" onchange="this.form.submit()"><option value="">{{ 'Tất cả đơn vị có doanh thu hoặc còn nợ' if kind=='BCCS' else 'Tất cả đơn vị còn hóa đơn chưa thu' }}</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
-<button class="btn-p">Xem</button>{% if cards %}<a class="btn-s" href="/nhac-no/zip?day={{day}}&kind={{kind}}">Tải tất cả (ZIP ảnh + chữ)</a>{% endif %}
-{% if kind=='PAYMENT' %}<a class="btn-s" href="/hd-chua-gach?asof={{day}}{{ '&unit=' ~ unit if unit }}">Danh sách đầy đủ / Excel</a>{% endif %}</form>
-<p class="muted">{% if kind=='PAYMENT' %}Ảnh hiện tối đa 20 hóa đơn mỗi nhóm (cũ nhất trước); bản chữ và file Excel có đủ danh sách. {% endif %}Dùng <b>Copy ảnh</b> rồi dán thẳng vào WhatsApp / Telegram / email, hoặc <b>Copy chữ</b> để gửi dạng tin nhắn — không cần chụp màn hình.</p>
+<label>{{ 'Ngày bán từ' if kind=='BCCS' else 'Ngày gạch nợ từ' }}<input type="date" name="d1" value="{{d1}}"></label>
+<label>đến<input type="date" name="d2" value="{{d2}}"></label>
+<label style="flex-direction:row;align-items:center;gap:6px;font-size:13px;color:var(--g900)"><input type="checkbox" name="op" value="1" {{'checked' if op}}> {{ 'Gồm số dư đầu kỳ / nợ cũ' if kind=='BCCS' else 'Gồm HĐ còn nợ trước kỳ' }}</label>
+<label>Đơn vị (ERP)<select name="unit"><option value="">{{ 'Tất cả đơn vị có doanh thu hoặc còn nợ' if kind=='BCCS' else 'Tất cả đơn vị còn hóa đơn chưa thu' }}</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
+<button class="btn-p">Xem</button>
+{% if kind=='BCCS' %}<a class="btn-s" href="?kind=BCCS">Hôm qua (N-1)</a>{% else %}<a class="btn-s" href="?kind=PAYMENT">Tháng này</a>{% endif %}
+{% if cards %}<a class="btn-p" href="/nhac-no/xlsx?{{qs}}{{ '&unit=' ~ unit if unit }}">⬇ Xuất Excel để đôn đốc</a><a class="btn-s" href="/nhac-no/zip?{{qs}}{{ '&unit=' ~ unit if unit }}">Tải tất cả (ZIP ảnh + chữ)</a>{% endif %}</form>
+<p class="muted">{% if kind=='BCCS' %}Mặc định kỳ = ngày hôm qua (N-1). Bỏ tích "số dư đầu kỳ" thì chỉ nhắc phần doanh thu phát sinh trong kỳ chưa nộp; tích thì nhắc cả nợ cũ. Tình trạng nộp tính đến hôm nay. {% else %}Lọc HĐ có ngày gạch nợ trong kỳ còn chưa thanh toán / thanh toán thiếu; tích để thêm HĐ trước kỳ còn nợ. {% endif %}{% if kind=='PAYMENT' %}Ảnh hiện tối đa 20 hóa đơn mỗi nhóm (cũ nhất trước); bản chữ và file Excel có đủ danh sách. {% endif %}Dùng <b>Copy ảnh</b> rồi dán thẳng vào WhatsApp / Telegram / email, hoặc <b>Copy chữ</b> để gửi dạng tin nhắn — không cần chụp màn hình.</p>
 {% if not cards %}<p>Không có đơn vị nào cần nhắc.</p>{% endif %}
 <div class="rcards">{% for c in cards %}<div class="rc">
-<img loading="lazy" src="/nhac-no/png?day={{day}}&kind={{kind}}&unit={{c.code|urlencode}}" alt="{{c.code}}">
+<img loading="lazy" src="/nhac-no/png?{{qs}}&unit={{c.code|urlencode}}" alt="{{c.code}}">
 <div class="acts"><button class="btn-p" onclick="copyImg(this)">Copy ảnh</button>
-<a class="btn-s" href="/nhac-no/png?day={{day}}&kind={{kind}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
+<a class="btn-s" href="/nhac-no/png?{{qs}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
 <button class="btn-s" onclick="copyTxt(this)">Copy chữ</button><span class="st"></span></div>
 <textarea>{{c.text}}</textarea></div>{% endfor %}</div></div>
 <script>

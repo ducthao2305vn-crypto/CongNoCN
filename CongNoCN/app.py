@@ -1004,57 +1004,76 @@ def payment_unmark():
 
 
 # ------------------------------------------------------------------ Phiếu nhắc nộp tiền (ảnh gửi trung tâm)
-@app.route("/nhac-no")
-def remind_view():
-    import remind
-    kind = request.args.get("kind", "BCCS")
-    unit = request.args.get("unit", "")
-    with db.connect() as con:
-        units = ledger.erp_options(con)
-        if kind == "PAYMENT":
-            day = request.args.get("day") or today()
-            cards = remind.build_payment(con, day, unit or None)
-            for c in cards:
-                c["text"] = remind.text_payment(c, lang())
-        else:
-            day = request.args.get("day") or (date.today() - timedelta(days=1)).isoformat()
-            cards = remind.build(con, day, unit or None)
-            for c in cards:
-                c["text"] = remind.text(c, lang())
-    return render_template("remind.html", cards=cards, day=day, unit=unit, units=units, kind=kind)
+def _remind_args():
+    a = request.args
+    kind = a.get("kind", "BCCS")
+    yday = (date.today() - timedelta(days=1)).isoformat()
+    if kind == "PAYMENT":
+        d1 = a.get("d1") or date.today().replace(day=1).isoformat()
+        d2 = a.get("d2") or today()
+    else:
+        d1 = a.get("d1") or a.get("day") or yday          # mặc định ngày N-1
+        d2 = a.get("d2") or a.get("day") or d1
+    if d1 > d2:
+        d1, d2 = d2, d1
+    return kind, d1, d2, a.get("unit", "") or None, a.get("op") == "1"
 
 
-def _remind_cards(con, kind, day, unit=None):
+def _remind_cards(con, kind, d1, d2, unit, op):
     import remind
     if kind == "PAYMENT":
-        return remind.build_payment(con, day, unit), remind.png_payment, remind.text_payment
-    return remind.build(con, day, unit), remind.png, remind.text
+        return remind.build_payment(con, d1, d2, unit, op), remind.png_payment, remind.text_payment
+    return remind.build(con, d1, d2, unit, op), remind.png, remind.text
+
+
+@app.route("/nhac-no")
+def remind_view():
+    kind, d1, d2, unit, op = _remind_args()
+    with db.connect() as con:
+        units = ledger.erp_options(con)
+        cards, _, ftxt = _remind_cards(con, kind, d1, d2, unit, op)
+    for c in cards:
+        c["text"] = ftxt(c, lang())
+    return render_template("remind.html", cards=cards, d1=d1, d2=d2, unit=unit or "", units=units, kind=kind, op=op,
+                           qs=f"kind={kind}&d1={d1}&d2={d2}&op={'1' if op else '0'}")
 
 
 @app.get("/nhac-no/png")
 def remind_png():
-    day, unit, kind = request.args["day"], request.args["unit"], request.args.get("kind", "BCCS")
+    kind, d1, d2, unit, op = _remind_args()
     with db.connect() as con:
-        cards, fpng, _ = _remind_cards(con, kind, day, unit)
+        cards, fpng, _ = _remind_cards(con, kind, d1, d2, unit, op)
     if not cards:
         return "not found", 404
     return send_file(io.BytesIO(fpng(cards[0], lang())), mimetype="image/png",
-                     download_name=f"Nhac{kind}_{unit}_{day}.png", as_attachment=bool(request.args.get("dl")))
+                     download_name=f"Nhac{kind}_{unit}_{d1}_{d2}.png", as_attachment=bool(request.args.get("dl")))
 
 
 @app.get("/nhac-no/zip")
 def remind_zip():
     import zipfile
-    day, kind = request.args["day"], request.args.get("kind", "BCCS")
+    kind, d1, d2, unit, op = _remind_args()
     with db.connect() as con:
-        cards, fpng, ftxt = _remind_cards(con, kind, day)
+        cards, fpng, ftxt = _remind_cards(con, kind, d1, d2, unit, op)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         for c in cards:
-            z.writestr(f"Nhac{kind}_{c['code']}_{day}.png", fpng(c, lang()))
-            z.writestr(f"Nhac{kind}_{c['code']}_{day}.txt", ftxt(c, lang()))
+            z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.png", fpng(c, lang()))
+            z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.txt", ftxt(c, lang()))
     buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name=f"Nhac{kind}_{day}.zip", mimetype="application/zip")
+    return send_file(buf, as_attachment=True, download_name=f"Nhac{kind}_{d1}_{d2}.zip", mimetype="application/zip")
+
+
+@app.get("/nhac-no/xlsx")
+def remind_xlsx():
+    """File Excel để đôn đốc: tổng hợp theo đơn vị + chi tiết (HĐ Payment / ngày bán BCCS chưa nộp, doanh thu NV)."""
+    import remind
+    kind, d1, d2, unit, op = _remind_args()
+    with db.connect() as con:
+        cards, _, _ = _remind_cards(con, kind, d1, d2, unit, op)
+    return send_file(remind.xlsx_export(cards, kind, lang()), as_attachment=True,
+                     download_name=f"NhacNo_{kind}_{d1}_{d2}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 # ------------------------------------------------------------------ Báo cáo HĐ Payment gạch 1 phần / chưa gạch
