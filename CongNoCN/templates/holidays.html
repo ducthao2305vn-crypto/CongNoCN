@@ -1,6 +1,9 @@
 {% extends "base.html" %}{% block body %}
 <h2>Ngày lễ</h2>
 <p class="muted">Ngày lễ và Chủ nhật không tính là ngày làm việc: doanh thu bán trước ngày nghỉ được nộp vào ngày làm việc kế tiếp. Ví dụ bán thứ Bảy → hạn nộp thứ Hai.</p>
+<div class="card"><form method="post" class="inline"><input type="hidden" name="action" value="cutoff">
+<label>Mốc giờ nộp tiền BCCS (ngày làm việc kế tiếp)<input type="time" name="cutoff" value="{{cutoff}}"></label><button>Lưu mốc giờ</button>
+<span class="muted">Nộp vào ngày hạn sau mốc này = trễ giờ.</span></form></div>
 <div class="card"><form method="post">
 <label>Thêm ngày lễ, mỗi dòng 1 ngày: <b>Ngày | Tên</b> (dán từ Excel được)<br><textarea name="days" rows="6" style="width:420px" placeholder="25/12/2026	Christmas
 01/01/2027	New Year"></textarea></label><br><button>Lưu</button></form></div>

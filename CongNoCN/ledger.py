@@ -406,10 +406,12 @@ def compliance(con, d1, d2, asof=None):
             revs[br].append([dt, amt])
     ops = {r["branch_code"]: (r["as_of"], r["amount"]) for r in con.execute(
         "SELECT * FROM openings WHERE service='BCCS'")}
+    cutoff = (con.execute("SELECT value FROM settings WHERE key='cutoff'").fetchone() or ["10:00"])[0]
     deps = defaultdict(list)
-    for r in con.execute("SELECT branch_code, dep_date, SUM(amount) a FROM deposits WHERE service='BCCS' "
-                         "AND dep_date<=? GROUP BY branch_code, dep_date ORDER BY dep_date", (asof,)):
-        deps[r["branch_code"]].append([r["dep_date"], r["a"]])
+    # [ngày, số tiền, giờ] — sắp theo ngày rồi giờ (khoản không có giờ coi như đầu ngày)
+    for r in con.execute("SELECT branch_code, dep_date, COALESCE(dep_time,'') t, amount a FROM deposits "
+                         "WHERE service='BCCS' AND dep_date<=? ORDER BY dep_date, COALESCE(dep_time,''), id", (asof,)):
+        deps[r["branch_code"]].append([r["dep_date"], r["a"], r["t"]])
     out = []
     for br in sorted(set(revs) | set(deps) | set(ops)):
         items = []
@@ -418,7 +420,7 @@ def compliance(con, d1, d2, asof=None):
         for dt, amt in sorted(revs.get(br, [])):
             items.append({"day": dt, "due": bccs_due(dt, hol), "amount": amt, "opening": False})
         for it in items:
-            it.update(paid=0.0, paid_by_due=0.0, full_date=None)
+            it.update(paid=0.0, paid_by_due=0.0, full_date=None, full_time="", after_cut=0.0, no_time=0.0)
         q = [list(x) for x in deps.get(br, [])]
         k = 0
         for it in items:                                   # FIFO
@@ -428,10 +430,15 @@ def compliance(con, d1, d2, asof=None):
                 need -= take
                 q[k][1] -= take
                 it["paid"] += take
-                if q[k][0] <= it["due"]:
-                    it["paid_by_due"] += take
+                dd_, tt_ = q[k][0], q[k][2]
+                if dd_ < it["due"] or (dd_ == it["due"] and (not tt_ or tt_[:5] <= cutoff)):
+                    it["paid_by_due"] += take          # nộp trước ngày hạn, hoặc ngày hạn trước mốc giờ (10h)
+                    if dd_ == it["due"] and not tt_:
+                        it["no_time"] += take          # ngày hạn nhưng chưa nhập giờ → tạm coi đúng hạn
+                elif dd_ == it["due"]:
+                    it["after_cut"] += take            # đúng ngày hạn nhưng sau 10h → trễ giờ
                 if need <= 0.005:
-                    it["full_date"] = q[k][0]
+                    it["full_date"], it["full_time"] = dd_, tt_
                 if q[k][1] <= 0.005:
                     k += 1
         days = []
@@ -449,7 +456,7 @@ def compliance(con, d1, d2, asof=None):
                 st = "OVERDUE"
             late_days = None
             if st == "LATE":
-                late_days = (d(it["full_date"]) - d(it["due"])).days
+                late_days = (d(it["full_date"]) - d(it["due"])).days     # 0 = cùng ngày hạn nhưng sau 10h
             elif st == "OVERDUE":
                 late_days = (d(asof) - d(it["due"])).days
             days.append({**it, "status": st, "short": short, "late_days": late_days,
@@ -463,6 +470,8 @@ def compliance(con, d1, d2, asof=None):
             "branch": br, "name": names.get(br, br), "erp": emap.get(br, ("", ""))[0], "days": days,
             "n": len(judged), "n_ok": n_ok, "n_late": sum(1 for x in judged if x["status"] == "LATE"),
             "n_over": sum(1 for x in judged if x["status"] == "OVERDUE"),
+            "n_after": sum(1 for x in judged if x["status"] == "LATE" and x["late_days"] == 0),
+            "n_notime": sum(1 for x in judged if x["no_time"] > 0.005), "cutoff": cutoff,
             "rate": (n_ok / len(judged) * 100) if judged else None,
             "rate_amt": (sum(x["paid_by_due"] for x in judged) / amt_j * 100) if amt_j > 0.005 else None,
             "revenue": sum(x["amount"] for x in days),

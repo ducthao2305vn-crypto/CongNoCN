@@ -15,6 +15,7 @@ def build(con, day, unit=None):
     """Danh sách phiếu nhắc cho ngày bán `day`. unit = mã ERP (None = mọi đơn vị có doanh thu hoặc còn nợ)."""
     hol = ledger.holidays(con)
     due = ledger.bccs_due(day, hol)
+    cutoff = (con.execute("SELECT value FROM settings WHERE key='cutoff'").fetchone() or ["10:00"])[0]
     units = [u for u in ledger.erp_options(con) if not unit or u["code"] == unit]
     rows, _ = ledger.summary(con, "BCCS", day, day)
     by_br = {r["branch"]: r for r in rows}
@@ -46,7 +47,7 @@ def build(con, day, unit=None):
                                    "late": max(0, (date.fromisoformat(day) - date.fromisoformat(x["due"])).days + 1)})
         unpaid.sort(key=lambda x: x["day"])
         opening_left = closing - sum(x["left"] for x in unpaid)
-        cards.append({"code": u["code"], "name": u["name"], "day": day, "due": due, "sales": sales, "staff": staff,
+        cards.append({"cutoff": cutoff, "code": u["code"], "name": u["name"], "day": day, "due": due, "sales": sales, "staff": staff,
                       "closing": closing, "overdue": overdue, "dep_today": dep_today, "unpaid": unpaid,
                       "opening_left": opening_left if abs(opening_left) > 0.005 else 0.0})
     cards.sort(key=lambda c: -c["closing"])
@@ -71,7 +72,7 @@ def text(card, lang="vi"):
     wd = (WD_EN if lang == "en" else WD_VI)[date.fromisoformat(card["day"]).weekday()]
     L = [T("NHẮC NỘP TIỀN BÁN HÀNG", "SALES DEPOSIT REMINDER") + f" – {card['code']} {card['name']}",
          T(f"Ngày bán: {wd} {_dmy(card['day'])}", f"Sales day: {wd} {_dmy(card['day'])}") +
-         T(f" · Hạn nộp: trước 10h {_dmy(card['due'])}", f" · Due: before 10:00 {_dmy(card['due'])}"),
+         T(f" · Hạn nộp: trước {card['cutoff']} {_dmy(card['due'])}", f" · Due: before {card['cutoff']} {_dmy(card['due'])}"),
          "",
          T(f"1. Doanh thu ngày {_dmy(card['day'])}: {money(card['sales'])} USD",
            f"1. Sales on {_dmy(card['day'])}: {money(card['sales'])} USD")]
@@ -130,8 +131,8 @@ def png(card, lang="vi"):
     g.rectangle([0, 0, W, 108], fill="#1f3b57")
     g.text((P, 18), T("NHẮC NỘP TIỀN BÁN HÀNG", "SALES DEPOSIT REMINDER"), font=F(17, True), fill="#9fc3e6")
     g.text((P, 44), f"{card['code']} – {card['name']}", font=F(26, True), fill="white")
-    g.text((P, 80), T(f"Ngày bán: {wd} {_dmy(card['day'])}   ·   Hạn nộp: trước 10h {_dmy(card['due'])}",
-                      f"Sales day: {wd} {_dmy(card['day'])}   ·   Due: before 10:00 {_dmy(card['due'])}"),
+    g.text((P, 80), T(f"Ngày bán: {wd} {_dmy(card['day'])}   ·   Hạn nộp: trước {card['cutoff']} {_dmy(card['due'])}",
+                      f"Sales day: {wd} {_dmy(card['day'])}   ·   Due: before {card['cutoff']} {_dmy(card['due'])}"),
            font=F(16), fill="#dfe8f1")
     y = 128
     col = {"bad": "#c0392b", "good": "#1e8449", "muted": "#888888", None: "#222222"}

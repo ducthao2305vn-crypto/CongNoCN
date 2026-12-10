@@ -180,13 +180,38 @@ def _save_deposit(con, f):
     opt = next((o for o in ledger.erp_options(con) if b["code"] in o["branches"]), None)
     if not f.get("id") and opt and not opt["dep_bccs" if svc == "BCCS" else "dep_payment"]:
         return None, f"Đơn vị {opt['code']} đang TẮT nhập tiền {svc}"
-    vals = (dt, b["code"], amount, bank, svc, str(f.get("note") or "").strip())
+    tm, err = _parse_time(f.get("dep_time"))
+    if err:
+        return None, err
+    vals = (dt, tm, b["code"], amount, bank, svc, str(f.get("note") or "").strip())
     if f.get("id"):
-        con.execute("UPDATE deposits SET dep_date=?,branch_code=?,amount=?,bank=?,service=?,note=? WHERE id=?",
+        con.execute("UPDATE deposits SET dep_date=?,dep_time=?,branch_code=?,amount=?,bank=?,service=?,note=? WHERE id=?",
                     vals + (int(f["id"]),))
         return int(f["id"]), None
-    return con.execute("INSERT INTO deposits(dep_date,branch_code,amount,bank,service,note) VALUES(?,?,?,?,?,?)",
+    return con.execute("INSERT INTO deposits(dep_date,dep_time,branch_code,amount,bank,service,note) VALUES(?,?,?,?,?,?,?)",
                        vals).lastrowid, None
+
+
+def _parse_time(v):
+    """Giờ nộp: '9:30', '09:30', '0930', '9h30', số Excel (0.395...) hoặc datetime/time. Trống = không có giờ."""
+    if v is None or v == "":
+        return None, None
+    if hasattr(v, "strftime"):
+        return v.strftime("%H:%M"), None
+    if isinstance(v, (int, float)) and 0 <= v < 1:
+        m = round(v * 24 * 60)
+        return f"{m // 60:02d}:{m % 60:02d}", None
+    s = str(v).strip().lower().replace("h", ":").replace(".", ":")
+    if s.isdigit() and len(s) in (3, 4):
+        s = s[:-2] + ":" + s[-2:]
+    try:
+        hh, mm = (s.split(":") + ["0"])[:2]
+        hh, mm = int(hh), int(mm or 0)
+        if 0 <= hh < 24 and 0 <= mm < 60:
+            return f"{hh:02d}:{mm:02d}", None
+    except ValueError:
+        pass
+    return None, f"Giờ nộp không hợp lệ: '{v}'"
 
 
 def _dep_row(con, i):
@@ -302,8 +327,8 @@ def deposits():
 def deposit_template():
     return xlsx("Mau_NhapTienNop.xlsx", "MẪU NHẬP TIỀN NỘP (từ dòng 4; Ngày dd/mm/yyyy; Chi nhánh = mã; Ngân hàng: "
                 + ", ".join(db.BANKS) + "; Dịch vụ: BCCS/PAYMENT)",
-                ["Ngày nộp", "Chi nhánh", "Số tiền", "Ngân hàng", "Dịch vụ", "Ghi chú"],
-                [["01/12/2026", "BC01", 1250.0, "BNU", "BCCS", "ví dụ - xóa dòng này"]])
+                ["Ngày nộp", "Giờ nộp", "Đơn vị (mã ERP)", "Số tiền", "Ngân hàng", "Dịch vụ", "Ghi chú"],
+                [["01/12/2026", "09:30", "BC01", 1250.0, "BNU", "BCCS", "ví dụ - xóa dòng này"]])
 
 
 @app.post("/nop-tien/import")
@@ -329,7 +354,7 @@ def deposit_import():
         return redirect(url_for("deposits"))
     finally:
         _rm(path)
-    keys = {"date": ("ngày", "date"), "branch": ("chi nhánh", "branch", "mã cn", "đơn vị", "unit", "erp"),
+    keys = {"time": ("giờ", "time", "hour"), "date": ("ngày", "date"), "branch": ("chi nhánh", "branch", "mã cn", "đơn vị", "unit", "erp"),
             "amount": ("số tiền", "amount", "tiền"), "bank": ("ngân hàng", "bank"),
             "service": ("dịch vụ", "service"), "note": ("ghi chú", "note", "diễn giải", "description")}
     cols, start = {}, 0
@@ -345,7 +370,7 @@ def deposit_import():
             cols, start = found, i + 1
             break
     if not cols:
-        cols = {"date": 0, "branch": 1, "amount": 2, "bank": 3, "service": 4, "note": 5}
+        cols = {"date": 0, "time": 1, "branch": 2, "amount": 3, "bank": 4, "service": 5, "note": 6}
     g = lambda r, k: (r[cols[k]] if k in cols and cols[k] < len(r) else "")
     ok, errs = 0, []
     defbank, defsvc = request.form.get("bank") or "", request.form.get("service") or ""
@@ -361,7 +386,7 @@ def deposit_import():
                 dt = xlrd.xldate.xldate_as_datetime(dt, 0).strftime("%Y-%m-%d")
             elif hasattr(dt, "strftime"):
                 dt = dt.strftime("%Y-%m-%d")
-            item = {"dep_date": dt, "branch_code": g(r, "branch"), "amount": g(r, "amount"),
+            item = {"dep_date": dt, "dep_time": g(r, "time"), "branch_code": g(r, "branch"), "amount": g(r, "amount"),
                     "bank": str(g(r, "bank")).strip() or defbank, "service": str(g(r, "service")).strip() or defsvc,
                     "note": g(r, "note")}
             _, err = _save_deposit(con, item)
@@ -920,6 +945,12 @@ def holidays_view():
     with db.connect() as con:
         if request.method == "POST":
             f = request.form
+            if f.get("action") == "cutoff":
+                tm, err = _parse_time(f.get("cutoff"))
+                if tm:
+                    con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cutoff',?)", (tm,))
+                flash(err or f"Mốc giờ nộp: {tm}", "err" if err else "ok")
+                return redirect(url_for("holidays_view"))
             if f.get("action") == "del":
                 con.execute("DELETE FROM holidays WHERE day=?", (f["day"],))
             else:
@@ -937,7 +968,8 @@ def holidays_view():
                 flash("Đã lưu ngày lễ", "ok")
             return redirect(url_for("holidays_view"))
         rows = con.execute("SELECT * FROM holidays ORDER BY day DESC").fetchall()
-    return render_template("holidays.html", rows=rows)
+        cutoff = (con.execute("SELECT value FROM settings WHERE key='cutoff'").fetchone() or ["10:00"])[0]
+    return render_template("holidays.html", rows=rows, cutoff=cutoff)
 
 
 # ------------------------------------------------------------------ Sao kê ngân hàng (chỉ đối chiếu)

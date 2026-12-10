@@ -311,6 +311,18 @@ EN = {
     "Chỉ ghép với giao dịch loại Doanh thu": "Only Revenue transactions can be matched",
     "Cột": "Column", ": ✓ = khoản nộp đã thấy trên sao kê (tự ghép: cùng ngân hàng, cùng số tiền, lệch ≤3 ngày, chỉ tiền về loại Doanh thu); ✗ = chưa thấy → bấm Ghép để chọn tay.":
         ": ✓ = deposit found on a statement (auto-match: same bank, same amount, ≤3 days apart, Revenue inflows only); ✗ = not found → click Match to pick manually.",
+    "Giờ nộp": "Deposit time", "Ngày / giờ": "Date / time", "Giờ nộp tiền (để kiểm tra mốc 10h)": "Deposit time (to check the 10:00 cutoff)",
+    "Ngày | [Giờ] | Mã ERP (hoặc mã CN) |": "Date | [Time] | ERP code (or branch code) |",
+    "Import file (.xlsx/.xls/.csv): Ngày | Giờ | Đơn vị | Số tiền | Ngân hàng | Dịch vụ | Ghi chú": "Import file (.xlsx/.xls/.csv): Date | Time | Unit | Amount | Bank | Service | Note",
+    "Đơn vị (mã ERP)": "Unit (ERP code)", "Giờ nộp không hợp lệ": "Invalid deposit time",
+    "Quy định: doanh thu bán ngày N phải nộp trước": "Rule: sales of day D must be deposited before",
+    "ngày làm việc kế tiếp (bỏ qua Chủ nhật và": "on the next working day (skipping Sundays and",
+    "Khoản nộp vào ngày hạn: có giờ thì so với mốc giờ (sau mốc = <b>trễ giờ</b>); chưa nhập giờ thì tạm coi đúng hạn và được đếm ở cột \"Chưa có giờ\".":
+        "Deposits on the due date: with a time they are compared to the cutoff (after it = <b>late by hours</b>); without a time they are provisionally on time and counted under \"No time\".",
+    "Đổi mốc giờ": "Change cutoff", "Trễ giờ (sau mốc)": "Late by hours", "Chưa có giờ": "No time", "(chưa có giờ)": "(no time)",
+    "trễ giờ": "late (hours)", "Ô cam ghi số ngày nộp trễ (h = đúng ngày hạn nhưng sau mốc giờ).": "Orange cells show days late (h = on the due date but after the cutoff).",
+    "Mốc giờ nộp tiền BCCS (ngày làm việc kế tiếp)": "BCCS deposit cutoff time (next working day)", "Lưu mốc giờ": "Save cutoff",
+    "Nộp vào ngày hạn sau mốc này = trễ giờ.": "Deposits on the due date after this time are late.", "Mốc giờ nộp": "Deposit cutoff",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

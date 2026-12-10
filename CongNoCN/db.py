@@ -176,6 +176,9 @@ def init_db():
         cols = [r[1] for r in con.execute("PRAGMA table_info(branches)")]
         if "erp_code" not in cols:        # nâng cấp CSDL cũ
             con.execute("ALTER TABLE branches ADD COLUMN erp_code TEXT")
+        dcols = [r[1] for r in con.execute("PRAGMA table_info(deposits)")]
+        if "dep_time" not in dcols:       # giờ nộp (HH:MM) để kiểm tra mốc 10h
+            con.execute("ALTER TABLE deposits ADD COLUMN dep_time TEXT")
         if "dep_bccs" not in cols:        # cấu hình chi nhánh được phép nhập tiền nộp theo dịch vụ
             con.execute("ALTER TABLE branches ADD COLUMN dep_bccs INTEGER NOT NULL DEFAULT 1")
             con.execute("ALTER TABLE branches ADD COLUMN dep_payment INTEGER NOT NULL DEFAULT 1")
