@@ -119,7 +119,7 @@ function delRow(id){var r=ROWS.find(function(x){return x.id==id});if(!confirm('X
  fetch('/api/nop-tien/'+id,{method:'DELETE'}).then(function(){ROWS=ROWS.filter(function(x){return x.id!=id});render();msg('Đã xóa','ok');});}
 function bulk(){var lines=$('bulk_txt').value.split(/\r?\n/).filter(function(l){return l.trim()});
  var items=lines.map(function(l){var c=l.split('\t');if(c.length<3)c=l.split(/;|,(?=\s*[A-Za-z])/);var tm='';if(c[1]&&/^\s*\d{1,2}[:h.]\d{2}\s*$/.test(c[1])){tm=c[1].trim();c.splice(1,1);}
-  return {dep_time:tm,dep_date:(c[0]||'').trim()||$('f_date').value,branch_code:(c[1]||'').trim(),amount:(c[2]||'').trim(),bank:(c[3]||'').trim()||$('f_bank').value,service:(c[4]||'').trim()||$('f_service').value,note:(c[5]||'').trim()}});
+  return {_bulk:1,dep_time:tm,dep_date:(c[0]||'').trim()||$('f_date').value,branch_code:(c[1]||'').trim(),amount:(c[2]||'').trim(),bank:(c[3]||'').trim()||$('f_bank').value,service:(c[4]||'').trim()||$('f_service').value,note:(c[5]||'').trim()}});
  if(!items.length)return;post(items).then(function(res){var ok=0,errs=[];res.results.forEach(function(r,i){if(r.ok){ok++;upsert(r.row);}else errs.push('Dòng '+(i+1)+': '+r.error)});
   render();$('bulk_msg').innerHTML='<span class="ok">Lưu '+ok+'/'+items.length+' dòng</span>'+(errs.length?'<br><span class="bad">'+errs.map(esc).join('<br>')+'</span>':'');
   $('bulk_txt').value=lines.filter(function(l,i){return !res.results[i].ok}).join('\n');});}

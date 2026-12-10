@@ -337,6 +337,9 @@ EN = {
     "giao dịch đã ghép với khoản nộp nhập tay — chỉ hiện giao dịch chưa ghép. Tích \"Hiện cả giao dịch đã ghép\" để xem.":
         "transactions already matched to manual deposits — only unmatched ones are shown. Tick \"Show matched transactions too\" to see them.",
     "✓ Đã ghép khoản nộp": "✓ Matched to deposit",
+    "Trùng khoản nộp đã có (bỏ qua)": "Duplicate of an existing deposit (skipped)", "bỏ qua": "skipped", "dòng trùng đã có": "duplicate rows",
+    "CẢNH BÁO: ngày": "WARNING: day", "đã có file": "already has file", "trong lần nạp này": "in this import",
+    "— dữ liệu ngày này lấy theo file sau (ghi đè, không cộng dồn).": "— this day uses the later file (overwritten, not added).",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

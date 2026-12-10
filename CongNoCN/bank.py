@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS dep_nomatch(deposit_id INTEGER PRIMARY KEY);
 
 def init(con):
     con.executescript(SCHEMA)
+    if not con.execute("SELECT 1 FROM settings WHERE key='bank_uid_v2'").fetchone():
+        dedupe_existing(con)          # 1 lần khi nâng cấp: dọn trùng cũ + đổi khóa chống trùng
+        con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('bank_uid_v2','1')")
     if "erp_code" not in [r[1] for r in con.execute("PRAGMA table_info(bank_tx)")]:
         con.execute("ALTER TABLE bank_tx ADD COLUMN erp_code TEXT")
 
@@ -216,7 +219,7 @@ def import_statement(con, raw, filename, bank_override=None):
     new = dup = 0
     seen = {}
     for r in p["rows"]:
-        key = f"{acc}|{r['date']}|{r['ref']}|{r['desc']}|{r['credit']}|{r['debit']}|{r['balance']}"
+        key = tx_key(acc, r["date"], r["credit"], r["debit"], r["balance"], r["desc"], r["ref"])
         seen[key] = seen.get(key, 0) + 1          # 2 dòng giống hệt trong cùng file vẫn giữ cả 2
         uid = hashlib.sha1(f"{key}|{seen[key]}".encode()).hexdigest()
         cls = classify(r, a["purpose"]) if r["credit"] > 0 else None
@@ -229,6 +232,49 @@ def import_statement(con, raw, filename, bank_override=None):
             dup += 1
     return {"account": acc, "bank": a["bank"], "purpose": a["purpose"], "new": new, "dup": dup,
             "credit": sum(r["credit"] for r in p["rows"]), "n": len(p["rows"])}
+
+
+def tx_key(acc, dt, credit, debit, balance, desc, ref):
+    """Khóa chống trùng giao dịch sao kê. Có số dư sau giao dịch thì dùng (TK, ngày, ghi có, ghi nợ, số dư) —
+    không phụ thuộc diễn giải (ngân hàng hay đổi khoảng trắng / cắt chữ giữa các lần xuất)."""
+    norm = lambda s: " ".join(str(s or "").split()).lower()
+    base = f"{acc}|{dt}|{round(credit or 0, 2):.2f}|{round(debit or 0, 2):.2f}"
+    if balance is not None and abs(balance) > 0.0001:
+        return f"{base}|{round(balance, 2):.2f}"
+    return f"{base}|{norm(desc)}|{norm(ref)}"
+
+
+def dedupe_existing(con):
+    """Dọn giao dịch trùng đã có trong CSDL (do nạp lại sao kê ở bản cũ): giao dịch có số dư sau giao dịch
+    mà trùng TK + ngày + ghi có + ghi nợ + số dư là 1 giao dịch. Giữ dòng cũ nhất, chuyển ghép/phân loại tay sang."""
+    keep, removed = {}, 0
+    for r in con.execute("SELECT * FROM bank_tx ORDER BY id").fetchall():
+        if r["balance"] is None or abs(r["balance"]) < 0.0001:
+            continue
+        k = tx_key(r["account_no"], r["tx_date"], r["credit"], r["debit"], r["balance"], r["description"], r["ref"])
+        if k not in keep:
+            keep[k] = r
+            continue
+        orig = keep[k]
+        if not con.execute("SELECT 1 FROM dep_match WHERE tx_id=?", (orig["id"],)).fetchone():
+            con.execute("UPDATE dep_match SET tx_id=? WHERE tx_id=?", (orig["id"], r["id"]))
+        con.execute("DELETE FROM dep_match WHERE tx_id=?", (r["id"],))
+        if r["cls_manual"] and not orig["cls_manual"]:
+            con.execute("UPDATE bank_tx SET cls=?, cls_manual=1, erp_code=?, branch_code=?, note=? WHERE id=?",
+                        (r["cls"], r["erp_code"], r["branch_code"], r["note"], orig["id"]))
+        con.execute("DELETE FROM bank_tx WHERE id=?", (r["id"],))
+        removed += 1
+    occ = {}
+    for r in con.execute("SELECT * FROM bank_tx ORDER BY id").fetchall():   # uid theo khóa mới
+        k = tx_key(r["account_no"], r["tx_date"], r["credit"], r["debit"], r["balance"], r["description"], r["ref"])
+        occ[k] = occ.get(k, 0) + 1
+        con.execute("UPDATE bank_tx SET uid=? WHERE id=?", ("tmp" + str(r["id"]), r["id"]))
+    for r in con.execute("SELECT * FROM bank_tx ORDER BY id").fetchall():
+        k = tx_key(r["account_no"], r["tx_date"], r["credit"], r["debit"], r["balance"], r["description"], r["ref"])
+        occ[k] = occ.get(k + "#", 0) + 1
+        occ[k + "#"] = occ[k]
+        con.execute("UPDATE bank_tx SET uid=? WHERE id=?", (hashlib.sha1(f"{k}|{occ[k]}".encode()).hexdigest(), r["id"]))
+    return removed
 
 
 def classify(r, purpose):

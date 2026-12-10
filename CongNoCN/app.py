@@ -154,8 +154,9 @@ def _parse_amount(s):
     return float(s)
 
 
-def _save_deposit(con, f):
-    """Kiểm tra + lưu 1 khoản nộp. Trả về (id, lỗi)."""
+def _save_deposit(con, f, dedupe=False):
+    """Kiểm tra + lưu 1 khoản nộp. Trả về (id, lỗi). dedupe=True (import file / dán nhiều dòng):
+    bỏ qua dòng trùng hệt khoản đã có (cùng ngày, giờ, đơn vị, số tiền, ngân hàng, dịch vụ, ghi chú)."""
     try:
         amount = _parse_amount(f.get("amount", ""))
     except ValueError:
@@ -184,6 +185,10 @@ def _save_deposit(con, f):
     if err:
         return None, err
     vals = (dt, tm, b["code"], amount, bank, svc, str(f.get("note") or "").strip())
+    if dedupe and not f.get("id") and con.execute(
+            "SELECT 1 FROM deposits WHERE dep_date=? AND COALESCE(dep_time,'')=COALESCE(?,'') AND branch_code=? "
+            "AND ABS(amount-?)<0.005 AND bank=? AND service=? AND COALESCE(note,'')=?", vals).fetchone():
+        return None, "DUP"
     if f.get("id"):
         con.execute("UPDATE deposits SET dep_date=?,dep_time=?,branch_code=?,amount=?,bank=?,service=?,note=? WHERE id=?",
                     vals + (int(f["id"]),))
@@ -232,7 +237,9 @@ def api_deposit_save():
     with db.connect() as con:
         import bank
         for it in items:
-            i, err = _save_deposit(con, it)
+            i, err = _save_deposit(con, it, dedupe=bool(it.get("_bulk")))
+            if err == "DUP":
+                err = "Trùng khoản nộp đã có (bỏ qua)"
             if i and it.get("tx_id"):                     # nhập từ giao dịch sao kê: ghép luôn
                 con.execute("DELETE FROM dep_match WHERE deposit_id=? OR tx_id=?", (i, it["tx_id"]))
                 con.execute("INSERT INTO dep_match(deposit_id, tx_id, manual) VALUES(?,?,1)", (i, it["tx_id"]))
@@ -372,7 +379,7 @@ def deposit_import():
     if not cols:
         cols = {"date": 0, "time": 1, "branch": 2, "amount": 3, "bank": 4, "service": 5, "note": 6}
     g = lambda r, k: (r[cols[k]] if k in cols and cols[k] < len(r) else "")
-    ok, errs = 0, []
+    ok, errs, dups = 0, [], 0
     defbank, defsvc = request.form.get("bank") or "", request.form.get("service") or ""
     with db.connect() as con:
         for n, r in enumerate(rows[start:], start=start + 1):
@@ -389,12 +396,15 @@ def deposit_import():
             item = {"dep_date": dt, "dep_time": g(r, "time"), "branch_code": g(r, "branch"), "amount": g(r, "amount"),
                     "bank": str(g(r, "bank")).strip() or defbank, "service": str(g(r, "service")).strip() or defsvc,
                     "note": g(r, "note")}
-            _, err = _save_deposit(con, item)
-            if err:
+            _, err = _save_deposit(con, item, dedupe=True)
+            if err == "DUP":
+                dups += 1
+            elif err:
                 errs.append(f"Dòng {n}: {err}")
             else:
                 ok += 1
-    flash(f"Import tiền nộp: lưu {ok} dòng, lỗi {len(errs)}", "ok" if not errs else "err")
+    flash(f"Import tiền nộp: lưu {ok} dòng, lỗi {len(errs)}" + (f", bỏ qua {dups} dòng trùng đã có" if dups else ""),
+          "ok" if not errs else "err")
     for e in errs[:30]:
         flash(e, "err")
     return redirect(url_for("deposits"))
@@ -423,6 +433,7 @@ def upload():
         if rev_date and len(files) > 1:
             flash("Đã chọn 'Ngày doanh thu' nhưng nạp nhiều file: bỏ qua ngày chọn, mỗi file lấy ngày ghi trong file.", "err")
             rev_date = None
+        seen_days = {}
         for fs in sorted(files, key=lambda f: f.filename):
             suffix = os.path.splitext(fs.filename)[1].lower()
             with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
@@ -432,6 +443,10 @@ def upload():
                 with db.connect() as con:      # mỗi file 1 giao dịch: file lỗi không ảnh hưởng file khác
                     if kind == "BCCS":
                         p = importers.import_bccs(con, path, fs.filename, rev_date)
+                        if p["date"] in seen_days:
+                            p["checks"].insert(0, f"CẢNH BÁO: ngày {p['date']} đã có file {seen_days[p['date']]} trong lần nạp này "
+                                                  "— dữ liệu ngày này lấy theo file sau (ghi đè, không cộng dồn).")
+                        seen_days[p["date"]] = fs.filename
                         results.append({"file": fs.filename, "ok": True, "date": p["date"], "total": p["total"],
                                         "checks": p["checks"], "src": "TH_CN" if p["branches"] else "CT_NV (mapping NV)",
                                         "new": p["new_staff"]})
