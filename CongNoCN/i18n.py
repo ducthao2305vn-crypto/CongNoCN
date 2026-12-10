@@ -373,6 +373,11 @@ EN = {
     "Đã gạch": "Applied", "cho": "to", "Đã bỏ gạch hóa đơn": "Invoice removed", "Khoản nộp đã dùng hết": "Deposit fully used",
     "Không tìm thấy khoản nộp PAYMENT": "PAYMENT deposit not found", "(hóa đơn cuối trả 1 phần)": "(last invoice partly paid)",
     "hóa đơn chưa trả vì hết tiền": "invoices unpaid (money used up)", "còn dư": "remaining",
+    "Hóa đơn còn nợ của chi nhánh: hiện ": "Outstanding invoices of the branch: showing ", " – còn nợ ": " – outstanding ",
+    "Từ ngày gạch nợ": "Collection date from", "Tài khoản (Mã KH)": "Account (customer ID)", "vd: dil0049": "e.g. dil0049",
+    "Tìm KH / HĐ / hợp đồng / địa chỉ": "Search customer / invoice / contract / address", "Xóa lọc": "Clear filters",
+    "Tích tất cả đang hiện": "Tick all shown", "Tích tất cả hóa đơn đang hiện (theo thứ tự ngày)": "Tick all invoices shown (by date)",
+    "Đang hiện 500 dòng đầu — lọc thêm để thu hẹp.": "Showing the first 500 rows — filter to narrow down.",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

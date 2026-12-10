@@ -883,7 +883,8 @@ def _dep_state(con, dep_id):
         return None
     d = dict(d)
     rows, _ = ledger.payment_alloc(con, d["branch_code"], max(d["dep_date"], today()))
-    inv = [{k: r[k] for k in ("invoice_no", "pay_date", "contract", "subscriber", "customer", "staff_code", "amount", "left")}
+    inv = [{k: r[k] for k in ("invoice_no", "pay_date", "contract", "subscriber", "customer", "staff_code", "service",
+                              "address", "amount", "left")}
            for r in rows if r["left"] > 0.005]             # HĐ đã trả hết: không cho chọn lại
     done = [dict(r) for r in con.execute(
         "SELECT m.invoice_no, m.amount, p.customer, p.contract, p.pay_date, p.amount inv_amount FROM pay_match m "
