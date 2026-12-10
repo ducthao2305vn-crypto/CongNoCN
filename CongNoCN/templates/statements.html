@@ -16,10 +16,12 @@
 <h3>Giao dịch</h3>
 <form class="inline"><label>Từ<input type="date" name="d1" value="{{d1}}"></label><label>Đến<input type="date" name="d2" value="{{d2}}"></label>
 <label>Tài khoản<select name="acc"><option value="">Tất cả</option>{% for a in accs %}<option value="{{a.account_no}}" {{'selected' if a.account_no==acc}}>{{a.bank}} {{a.account_no}} ({{a.purpose}})</option>{% endfor %}</select></label>
-<label>Loại<select name="cls"><option value="">Tất cả tiền vào</option>{% for k,v in CLS.items() %}<option value="{{k}}" {{'selected' if k==cls}}>{{v}}</option>{% endfor %}<option value="OUT" {{'selected' if cls=='OUT'}}>Tiền ra (chi)</option></select></label><button>Lọc</button></form>
+<label>Loại<select name="cls"><option value="">Tất cả tiền vào</option>{% for k,v in CLS.items() %}<option value="{{k}}" {{'selected' if k==cls}}>{{v}}</option>{% endfor %}<option value="OUT" {{'selected' if cls=='OUT'}}>Tiền ra (chi)</option></select></label>
+<label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" name="matched" value="1" {{'checked' if show_matched}} onchange="this.form.submit()"> Hiện cả giao dịch đã ghép</label><button>Lọc</button></form>
+{% if n_matched and not show_matched %}<p class="muted">Đang ẩn <b>{{n_matched}}</b> giao dịch đã ghép với khoản nộp nhập tay — chỉ hiện giao dịch chưa ghép. Tích "Hiện cả giao dịch đã ghép" để xem.</p>{% endif %}
 <form method="post"><input type="hidden" name="action" value="cls">
 <table><tr><th>Ngày</th><th>NH</th><th>TK</th><th>Diễn giải</th><th class="n">Tiền vào</th><th class="n">Tiền ra</th><th>Phân loại</th><th>Đơn vị nộp – mã ERP (tùy chọn)</th><th>Ghi chú</th></tr>
-{% for t in txs %}<tr style="{{'background:#fff4e5' if t.cls=='CHO'}}"><td>{{t.tx_date}}</td><td>{{t.bank}}</td><td>{{t.account_no}} <span class="muted">{{t.purpose}}</span></td><td style="max-width:420px">{{t.description}} <span class="muted">{{t.ref}}</span></td>
+{% for t in txs %}<tr style="{{'background:#fff4e5' if t.cls=='CHO'}}"><td>{{t.tx_date}}</td><td>{{t.bank}}</td><td>{{t.account_no}} <span class="muted">{{t.purpose}}</span></td><td style="max-width:420px">{{t.description}} <span class="muted">{{t.ref}}</span>{% if t.m_dep %}<br><span class="ok">✓ Đã ghép khoản nộp {{t.m_date}} · {{t.m_br}} · {{t.m_svc}}</span>{% endif %}</td>
 <td class="n">{{t.credit|m}}</td><td class="n">{{t.debit|m}}</td>
 <td>{% if t.credit>0 %}<select name="c__{{t.id}}">{% for k,v in CLS.items() %}<option value="{{k}}" {{'selected' if k==t.cls}}>{{v}}</option>{% endfor %}</select>{% if t.cls_manual %} <span class="muted">✎</span>{% endif %}{% endif %}</td>
 <td>{% if t.credit>0 %}<select name="b__{{t.id}}" style="max-width:260px"><option value="">--</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==(t.erp_code or '') }}>{{u.code}} - {{u.name}}</option>{% endfor %}</select>{% endif %}</td>

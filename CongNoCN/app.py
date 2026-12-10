@@ -1056,7 +1056,11 @@ def statements():
         d2 = request.args.get("d2") or today()
         acc = request.args.get("acc", "")
         cls = request.args.get("cls", "")
-        sql = ("SELECT t.*, a.bank, a.purpose FROM bank_tx t JOIN bank_accounts a ON a.account_no=t.account_no "
+        bank.auto_match(con)
+        show_matched = bool(request.args.get("matched"))
+        sql = ("SELECT t.*, a.bank, a.purpose, m.deposit_id m_dep, d.dep_date m_date, d.branch_code m_br, d.service m_svc "
+               "FROM bank_tx t JOIN bank_accounts a ON a.account_no=t.account_no "
+               "LEFT JOIN dep_match m ON m.tx_id=t.id LEFT JOIN deposits d ON d.id=m.deposit_id "
                "WHERE t.tx_date BETWEEN ? AND ?")
         args = [d1, d2]
         if acc:
@@ -1069,8 +1073,11 @@ def statements():
             args.append(cls)
         else:
             sql += " AND t.credit>0"
+        n_matched = con.execute("SELECT COUNT(*) FROM (" + sql + ") WHERE m_dep IS NOT NULL", args).fetchone()[0]
+        if not show_matched:          # mặc định ẩn giao dịch đã ghép với khoản nộp nhập tay
+            sql += " AND m.deposit_id IS NULL"
         txs = con.execute(sql + " ORDER BY t.tx_date DESC, t.id", args).fetchall()
-        return render_template("statements.html", accs=accs, txs=txs, results=results, d1=d1, d2=d2, acc=acc, cls=cls,
+        return render_template("statements.html", show_matched=show_matched, n_matched=n_matched, accs=accs, txs=txs, results=results, d1=d1, d2=d2, acc=acc, cls=cls,
                                CLS=bank.CLASSES, units=ledger.erp_options(con))
 
 

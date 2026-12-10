@@ -333,6 +333,10 @@ EN = {
     "hóa đơn chưa được trả vì hết tiền": "invoices unpaid (money used up)", "khoản nộp còn dư": "deposit remaining", "khoản nộp đã dùng hết": "deposit fully used",
     "Khoản nộp đã chọn không còn số dư": "The selected deposit has no remaining balance", "Các hóa đơn đã chọn không còn nợ": "The selected invoices are not outstanding",
     "Khoản nộp đang phân bổ tay còn dư:": "Manually allocated deposits remaining:",
+    "Hiện cả giao dịch đã ghép": "Show matched transactions too", "Đang ẩn": "Hiding",
+    "giao dịch đã ghép với khoản nộp nhập tay — chỉ hiện giao dịch chưa ghép. Tích \"Hiện cả giao dịch đã ghép\" để xem.":
+        "transactions already matched to manual deposits — only unmatched ones are shown. Tick \"Show matched transactions too\" to see them.",
+    "✓ Đã ghép khoản nộp": "✓ Matched to deposit",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",
