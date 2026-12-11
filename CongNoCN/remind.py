@@ -99,6 +99,7 @@ def timeline(con, brs, d1, d2, asof, opening, hol):
     for r in con.execute(f"SELECT dep_date, SUM(amount), GROUP_CONCAT(COALESCE(dep_time,''),' ') FROM deposits WHERE service='BCCS' "
                          f"AND dep_date BETWEEN ? AND ? AND branch_code IN ({ph}) GROUP BY dep_date", [d1, asof] + brs):
         deps[r[0]] = (r[1], " ".join(t for t in r[2].split() if t))
+    mode = ledger.alloc_mode(con)
     queue = []                                   # [nhãn, ngày bán, hạn, còn nợ]
     if opening > 0.005:
         queue.append(["OPEN", None, None, opening])
@@ -113,7 +114,8 @@ def timeline(con, brs, d1, d2, asof, opening, hol):
             queue.append(["DAY", k, ledger.bccs_due(k, hol), rv])
         dep, tm = deps.get(k, (0.0, ""))
         alloc, rest = [], dep
-        for q in queue:
+        order = ([q for q in queue if q[0] == "DAY" and q[2] == k] if mode == "due" else []) + queue
+        for q in order:
             if rest <= 0.005:
                 break
             if q[3] <= 0.005:

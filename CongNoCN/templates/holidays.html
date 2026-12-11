@@ -6,7 +6,9 @@
 <label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" name="off" value="{{i}}" {{'checked' if i in off}}> {{n}}</label>{% endfor %}<button>Lưu</button></form>
 <form method="post" class="inline" style="margin-top:8px"><input type="hidden" name="action" value="cutoff">
 <label>Mốc giờ nộp tiền BCCS (ngày làm việc kế tiếp)<input type="time" name="cutoff" value="{{cutoff}}"></label><button>Lưu mốc giờ</button>
-<span class="muted">Nộp vào ngày hạn sau mốc này = trễ giờ.</span></form></div>
+<span class="muted">Nộp vào ngày hạn sau mốc này = trễ giờ.</span></form>
+<form method="post" class="inline" style="margin-top:10px"><input type="hidden" name="action" value="alloc"><input type="hidden" name="month" value="{{month}}">
+<label>Cách trừ tiền nộp BCCS<select name="mode"><option value="due" {{'selected' if amode=='due'}}>Nộp ngày N+1 trả cho doanh thu ngày N trước, phần dư trả nợ cũ</option><option value="fifo" {{'selected' if amode=='fifo'}}>Luôn trả nợ cũ nhất trước (FIFO)</option></select></label><button>Lưu</button></form></div>
 <style>.calt{width:auto;border-collapse:separate;border-spacing:4px;background:none}.calt td,.calt th{border:none;text-align:center;width:118px;vertical-align:top}
 .cd{background:#fff;border:1px solid #d6dbe0;border-radius:6px;padding:6px;height:78px;cursor:pointer;font-size:12px;text-align:left}
 .cd .n{font-size:16px;font-weight:bold}.cd.off{background:#eceff1;color:#888}.cd.hol{background:#fdecea;border-color:#e6a49c}.cd.other{opacity:.35}

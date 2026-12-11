@@ -13,7 +13,7 @@
 .tlm .btn-s:hover{background:var(--g50)}
 .rcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(500px,1fr));gap:16px}
 .rc{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(10,13,18,.06)}
-.rc img{width:100%;border-radius:8px;display:block;border:1px solid var(--g200)}.rc .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}.rc textarea{display:none}
+.rc img{width:100%;border-radius:8px;display:block;border:1px solid var(--g200)}.rc .racts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}.rc textarea{display:none}
 .rc .st{font-size:12px;color:#067647}
 </style>
 <div class="tlm">
@@ -52,7 +52,7 @@
 {% if not cards %}<p>Không có đơn vị nào cần nhắc.</p>{% endif %}
 <div class="rcards">{% for c in cards %}<div class="rc">
 <img loading="lazy" src="/nhac-no/png?{{qs}}&view={{view}}&unit={{c.code|urlencode}}" alt="{{c.code}}">
-<div class="acts"><button class="btn-p" onclick="copyImg(this)">Copy ảnh</button>
+<div class="racts"><button class="btn-p" onclick="copyImg(this)">Copy ảnh</button>
 <a class="btn-s" href="/nhac-no/png?{{qs}}&view={{view}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
 <a class="btn-s" href="/nhac-no/xlsx?{{qs}}&units={{c.code|urlencode}}">Excel</a>
 {% if kind=='PAYMENT' %}<a class="btn-s" href="?{{qs}}&unit={{c.code|urlencode}}&view={{ 'day' if view!='day' else 'inv' }}">{{ 'Xem theo ngày' if view!='day' else 'Xem theo hóa đơn' }}</a>{% endif %}

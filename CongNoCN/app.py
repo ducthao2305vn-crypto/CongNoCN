@@ -1253,6 +1253,11 @@ def holidays_view():
                     con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cutoff',?)", (tm,))
                 flash(err or f"Mốc giờ nộp: {tm}", "err" if err else "ok")
                 return redirect(url_for("holidays_view"))
+            if f.get("action") == "alloc":
+                con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('alloc_mode',?)",
+                            ("fifo" if f.get("mode") == "fifo" else "due",))
+                flash("Đã lưu cách trừ tiền nộp", "ok")
+                return redirect(url_for("holidays_view", month=f.get("month")))
             if f.get("action") == "offdays":
                 con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('off_weekdays',?)",
                             (",".join(sorted(f.getlist("off"))),))
@@ -1304,7 +1309,9 @@ def holidays_view():
         x += timedelta(days=1)
     # ngày làm việc phải nộp gộp nhiều ngày bán (sau cuối tuần / lễ)
     multi = {k: v for k, v in dues.items() if len(v) > 1}
-    return render_template("holidays.html", rows=rows, cutoff=cutoff, weeks=weeks, month=month, mo=mo, cal=cal,
+    with db.connect() as con:
+        amode = ledger.alloc_mode(con)
+    return render_template("holidays.html", amode=amode, rows=rows, cutoff=cutoff, weeks=weeks, month=month, mo=mo, cal=cal,
                            names=names, prev_m=prev_m, next_m=next_m, off=cal.off,
                            multi={k: sorted(set(v)) for k, v in multi.items()})
 

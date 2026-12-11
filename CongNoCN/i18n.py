@@ -427,6 +427,8 @@ EN = {
     "Chi tiết hóa đơn": "Invoice detail", "Tổng hợp theo nhân viên": "Summary by staff", "Tổng hợp theo tháng": "Summary by month",
     "Tổng hợp theo nhân viên gạch nợ": "Summary by collector", "Tổng hợp theo tháng gạch nợ": "Summary by collection month",
     "Tên NV": "Staff name", "Chưa CK": "Unpaid", "Gạch 1 phần": "Partly paid",
+    "Cách trừ tiền nộp BCCS": "BCCS deposit allocation", "Nộp ngày N+1 trả cho doanh thu ngày N trước, phần dư trả nợ cũ": "Deposit on D+1 pays day D sales first, remainder pays older debt",
+    "Luôn trả nợ cũ nhất trước (FIFO)": "Always pay the oldest debt first (FIFO)", "Đã lưu cách trừ tiền nộp": "Allocation method saved",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

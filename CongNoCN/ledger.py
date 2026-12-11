@@ -21,6 +21,13 @@ def d(s):
     return date.fromisoformat(s)
 
 
+def alloc_mode(con):
+    """Cách trừ tiền nộp BCCS: 'due' (mặc định) = nộp ngày N+1 trả cho doanh thu ngày N trước, phần dư trả nợ cũ;
+    'fifo' = luôn trả nợ cũ nhất trước."""
+    r = con.execute("SELECT value FROM settings WHERE key='alloc_mode'").fetchone()
+    return r[0] if r and r[0] in ("due", "fifo") else "due"
+
+
 class Calendar(set):
     """Tập ngày lễ + các thứ nghỉ trong tuần (0=Thứ Hai ... 5=Thứ Bảy, 6=Chủ nhật)."""
     off = {5, 6}
@@ -446,26 +453,29 @@ def compliance(con, d1, d2, asof=None):
             items.append({"day": dt, "due": bccs_due(dt, hol), "amount": amt, "opening": False})
         for it in items:
             it.update(paid=0.0, paid_by_due=0.0, full_date=None, full_time="", after_cut=0.0, no_time=0.0)
-        q = [list(x) for x in deps.get(br, [])]
-        k = 0
-        for it in items:                                   # FIFO
-            need = it["amount"]
-            while need > 0.005 and k < len(q):
-                take = min(need, q[k][1])
-                need -= take
-                q[k][1] -= take
+        mode = alloc_mode(con)
+        for dd_, amt_, tt_ in deps.get(br, []):            # từng khoản nộp theo thứ tự ngày/giờ
+            rest = amt_
+            # "due": khoản nộp trả trước cho doanh thu có hạn = ngày nộp (nộp N+1 cho DT ngày N), rồi mới nợ cũ nhất
+            # "fifo": luôn trả nợ cũ nhất trước (số dư đầu kỳ rồi ngày bán cũ nhất)
+            order = ([it for it in items if not it["opening"] and it["due"] == dd_ and it["day"] <= dd_] if mode == "due" else []) + items
+            for it in order:
+                if rest <= 0.005:
+                    break
+                need = it["amount"] - it["paid"]
+                if need <= 0.005 or (not it["opening"] and it["day"] > dd_):
+                    continue
+                take = min(need, rest)
+                rest -= take
                 it["paid"] += take
-                dd_, tt_ = q[k][0], q[k][2]
                 if dd_ < it["due"] or (dd_ == it["due"] and (not tt_ or tt_[:5] <= cutoff)):
                     it["paid_by_due"] += take          # nộp trước ngày hạn, hoặc ngày hạn trước mốc giờ (10h)
                     if dd_ == it["due"] and not tt_:
                         it["no_time"] += take          # ngày hạn nhưng chưa nhập giờ → tạm coi đúng hạn
                 elif dd_ == it["due"]:
                     it["after_cut"] += take            # đúng ngày hạn nhưng sau 10h → trễ giờ
-                if need <= 0.005:
+                if it["amount"] - it["paid"] <= 0.005:
                     it["full_date"], it["full_time"] = dd_, tt_
-                if q[k][1] <= 0.005:
-                    k += 1
         days = []
         op_left = sum(it["amount"] - it["paid"] for it in items if it["opening"])
         for it in items:
