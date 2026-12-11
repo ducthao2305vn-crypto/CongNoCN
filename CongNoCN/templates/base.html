@@ -60,6 +60,8 @@ details>summary{cursor:pointer}
 .tabs a.on{color:var(--brand700)!important;border-bottom-color:var(--brand)}
 .kpi .card b{color:var(--g900)}
 table.noag .ag{display:none}
+tr.pghide{display:none!important}
+.pgnav{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-6px 0 16px}.pgnav button{padding:4px 10px;font-size:12.5px;min-width:34px}
 tr.nv{display:none;background:var(--g25);font-size:13px;color:var(--g700)} table.shownv tr.nv{display:table-row}
 tr.erp td{background:var(--g50)!important}
 .tag{border-radius:6px!important}
@@ -96,4 +98,38 @@ tr.erp td{background:var(--g50)!important}
 {% block body %}{% endblock %}
 </main><script>document.querySelectorAll('nav .ddh').forEach(function(h){h.addEventListener('click',function(e){var d=h.parentNode,o=d.classList.contains('open');document.querySelectorAll('nav .dd').forEach(function(x){x.classList.remove('open')});if(!o)d.classList.add('open');e.stopPropagation();});});
 document.addEventListener('click',function(){document.querySelectorAll('nav .dd').forEach(function(x){x.classList.remove('open')})});</script>
+<script>
+/* Phân trang chung cho bảng dài (> 60 dòng): giữ dòng tiêu đề & dòng tổng; dòng con (nv/ch/det) đi theo dòng chính.
+   Bảng muốn tắt: class="nopg". Bảng vẽ bằng JS gọi lại window.paginate(table). */
+(function(){
+var SIZES=[50,100,200,0];
+function groups(t){var g=[],cur=null;Array.prototype.forEach.call(t.rows,function(r){
+  if(r.querySelector('th')&&!r.querySelector('td'))return;
+  if(r.classList.contains('tot'))return;
+  if(r.classList.contains('nv')||r.classList.contains('ch')||r.classList.contains('det')){if(cur)cur.push(r);return;}
+  cur=[r];g.push(cur);});return g;}
+window.paginate=function(t,reset){
+  if(!t||t.classList.contains('nopg'))return;
+  var g=groups(t),pg=t._pg||(t._pg={page:1,size:+(localStorage.getItem('pgsize')||50)});
+  if(reset)pg.page=1;
+  var bar=t._bar;
+  if(g.length<=60){g.forEach(function(x){x.forEach(function(r){r.style.removeProperty('display');r.classList.remove('pghide')})});if(bar)bar.style.display='none';return;}
+  var size=pg.size||g.length,pages=Math.max(1,Math.ceil(g.length/size));if(pg.page>pages)pg.page=pages;
+  g.forEach(function(x,i){var on=Math.floor(i/size)+1==pg.page;x.forEach(function(r){r.classList.toggle('pghide',!on)});});
+  if(!bar){bar=document.createElement('div');bar.className='pgnav';t.parentNode.insertBefore(bar,t.nextSibling);t._bar=bar;}
+  bar.style.display='flex';
+  var from=(pg.page-1)*size+1,to=Math.min(pg.page*size,g.length),h='<span class="muted">Dòng '+from+'–'+to+' / '+g.length+'</span>';
+  function btn(p,l,dis,on){return '<button type="button" data-p="'+p+'" class="'+(on?'':'btn g')+'" '+(dis?'disabled':'')+'>'+l+'</button>';}
+  h+=btn(1,'«',pg.page==1)+btn(pg.page-1,'‹',pg.page==1);
+  var s=Math.max(1,pg.page-3),e=Math.min(pages,s+6);s=Math.max(1,e-6);
+  for(var p=s;p<=e;p++)h+=btn(p,p,false,p==pg.page);
+  h+=btn(pg.page+1,'›',pg.page==pages)+btn(pages,'»',pg.page==pages);
+  h+='<label style="flex-direction:row;align-items:center;gap:6px;font-size:12.5px;color:var(--g600)">Mỗi trang<select class="pgsz">'+SIZES.map(function(z){return '<option value="'+z+'" '+(z==pg.size?'selected':'')+'>'+(z||'Tất cả')+'</option>'}).join('')+'</select></label>';
+  bar.innerHTML=h;
+  bar.querySelectorAll('button[data-p]').forEach(function(x){x.onclick=function(){pg.page=+x.dataset.p;paginate(t);t.scrollIntoView({block:'start',behavior:'smooth'});}});
+  bar.querySelector('.pgsz').onchange=function(){pg.size=+this.value;localStorage.setItem('pgsize',pg.size);pg.page=1;paginate(t);};
+};
+document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('main table').forEach(function(t){if(!t.closest('#paybox'))paginate(t);});});
+})();
+</script>
 </body></html>

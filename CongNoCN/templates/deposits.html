@@ -91,9 +91,9 @@ function renderStmt(){var b=$('stmt');if(!b)return;var t=0;STMT.forEach(function
 function fromTx(id){var x=STMT.find(function(t){return t.id==id});resetForm();$('f_date').value=x.tx_date;$('f_amount').value=x.credit;$('f_bank').value=x.bank;
  $('f_note').value=(x.note||x.description||'').slice(0,120);FROMTX=id;if(x.erp_code){var u=BR.find(function(b){return b.code==x.erp_code});if(u)$('f_branch').value=u.code+' - '+u.name;}fillBr();window.scrollTo(0,0);
  msg('Đã lấy từ sao kê: chọn đơn vị và dịch vụ rồi Enter — khoản nộp sẽ được ghép với giao dịch này','ok');$('f_branch').focus();}
-var PB=null,PSEL=[],PF={q:'',d1:'',d2:'',st:'',acc:'',svc:''},PT=null;
+var PB=null,PSEL=[],PF={q:'',d1:'',d2:'',st:'',acc:'',svc:''},PT=null,PPG=1,PSZ=50;
 /* Cửa sổ "Gạch HĐ": khung dựng 1 lần; gõ lọc / tích chỉ vẽ lại bảng + tổng (không mất con trỏ, không nhảy trang) */
-function payInv(id){PSEL=[];PF={q:'',d1:'',d2:'',st:'',acc:'',svc:''};$('paybox').innerHTML='<p>Đang tải hóa đơn…</p>';$('paybox').style.display='block';
+function payInv(id){PSEL=[];PPG=1;PF={q:'',d1:'',d2:'',st:'',acc:'',svc:''};$('paybox').innerHTML='<p>Đang tải hóa đơn…</p>';$('paybox').style.display='block';
  fetch('/api/pay-dep/'+id).then(function(r){return r.json()}).then(function(j){PB=j;PB.id=id;buildPay();});}
 function buildPay(){var b=$('paybox');
  b.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">Gạch hóa đơn bằng khoản nộp PAYMENT</h3>'+
@@ -107,13 +107,13 @@ function buildPay(){var b=$('paybox');
  '<label>Tìm KH / HĐ / hợp đồng / địa chỉ<input id="pf_q" style="width:220px" autocomplete="off"></label>'+
  '<button class="btn g" id="pf_clear">Xóa lọc</button><button id="pf_all" title="Tích tất cả hóa đơn đang hiện (theo thứ tự ngày)">Tích tất cả đang hiện</button>'+
  '<button class="btn g" id="pf_none">Bỏ chọn hết</button></div>'+
- '<div style="overflow-x:auto"><table style="font-size:13px"><thead><tr><th></th><th>Ngày gạch nợ</th><th>Tài khoản (Mã KH)</th><th>Khách hàng</th><th>Hợp đồng</th><th>DV</th><th>NV</th><th>Số HĐ</th><th class="n">Giá trị</th><th class="n">Còn nợ</th><th>Sẽ gạch</th></tr></thead><tbody id="p_body"></tbody></table></div><div id="p_more" class="muted"></div>';
+ '<div style="overflow-x:auto"><table style="font-size:13px"><thead><tr><th></th><th>Ngày gạch nợ</th><th>Tài khoản (Mã KH)</th><th>Khách hàng</th><th>Hợp đồng</th><th>DV</th><th>NV</th><th>Số HĐ</th><th class="n">Giá trị</th><th class="n">Còn nợ</th><th>Sẽ gạch</th></tr></thead><tbody id="p_body"></tbody></table></div><div id="p_more" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px"></div>';
  b.style.display='block';b.scrollTop=0;
  var staffs=[],svcs=[];PB.invoices.forEach(function(x){if(staffs.indexOf(x.staff_code)<0)staffs.push(x.staff_code);if(x.service&&svcs.indexOf(x.service)<0)svcs.push(x.service)});
  $('pf_st').innerHTML='<option value="">Tất cả</option>'+staffs.sort().map(function(s){return '<option>'+esc(s)+'</option>'}).join('');
  $('pf_svc').innerHTML='<option value="">Tất cả</option>'+svcs.sort().map(function(s){return '<option>'+esc(s)+'</option>'}).join('');
- [['pf_d1','d1','change'],['pf_d2','d2','change'],['pf_st','st','change'],['pf_svc','svc','change']].forEach(function(a){$(a[0]).addEventListener(a[2],function(){PF[a[1]]=this.value;drawList();})});
- [['pf_acc','acc'],['pf_q','q']].forEach(function(a){$(a[0]).addEventListener('input',function(){var v=this.value;clearTimeout(PT);PT=setTimeout(function(){PF[a[1]]=v;drawList();},200);})});
+ [['pf_d1','d1','change'],['pf_d2','d2','change'],['pf_st','st','change'],['pf_svc','svc','change']].forEach(function(a){$(a[0]).addEventListener(a[2],function(){PF[a[1]]=this.value;PPG=1;drawList();})});
+ [['pf_acc','acc'],['pf_q','q']].forEach(function(a){$(a[0]).addEventListener('input',function(){var v=this.value;clearTimeout(PT);PT=setTimeout(function(){PF[a[1]]=v;PPG=1;drawList();},200);})});
  $('pf_clear').onclick=function(){PF={q:'',d1:'',d2:'',st:'',acc:'',svc:''};['pf_d1','pf_d2','pf_acc','pf_q','pf_st','pf_svc'].forEach(function(i){$(i).value=''});drawList();};
  $('pf_all').onclick=function(){(window.PLIST||[]).forEach(function(x){if(PSEL.indexOf(x.invoice_no)<0)PSEL.push(x.invoice_no)});drawList();};
  $('pf_none').onclick=function(){PSEL=[];drawList();};
@@ -147,10 +147,13 @@ function drawList(){var d=PB.dep,rem=d.remain,sel=0,pre={};
   (d.remain-sel>0.005?'khoản nộp còn dư <b>'+fmt(d.remain-sel)+'</b>':(sel-d.remain>0.005?'<span class="bad">thiếu '+fmt(sel-d.remain)+' (HĐ chọn sau sẽ trả 1 phần / chưa trả)</span>':'vừa đủ'))+
   ' <button id="p_go" '+(PSEL.length&&d.remain>0.005?'':'disabled')+'>Ghi nhận gạch nợ</button> <span class="muted">Bấm vào dòng để chọn / bỏ. Tiền trả theo <b>thứ tự bạn chọn</b> (số thứ tự hiện ở ô tích).</span>';
  $('p_go').onclick=doPay;
- $('p_body').innerHTML=list.slice(0,500).map(function(x){var i=PSEL.indexOf(x.invoice_no),on=i>=0,a=pre[x.invoice_no];
+ var npg=Math.max(1,Math.ceil(list.length/PSZ));if(PPG>npg)PPG=npg;
+ $('p_body').innerHTML=list.slice((PPG-1)*PSZ,PPG*PSZ).map(function(x){var i=PSEL.indexOf(x.invoice_no),on=i>=0,a=pre[x.invoice_no];
   return '<tr data-no="'+esc(x.invoice_no)+'" style="cursor:pointer;'+(on?'background:#eef6ff':'')+'"><td><input type="checkbox" '+(on?'checked':'')+' tabindex="-1"> '+(on?'<b>'+(i+1)+'</b>':'')+'</td><td>'+x.pay_date+'</td><td><b>'+esc(x.subscriber)+'</b></td><td>'+esc(x.customer)+'<div class="muted">'+esc(x.address||'')+'</div></td><td>'+esc(x.contract)+'</td><td>'+esc(x.service||'')+'</td><td>'+esc(x.staff_code)+'</td><td>'+esc(x.invoice_no)+'</td><td class="n">'+fmt(x.amount)+'</td><td class="n"><b>'+fmt(x.left)+'</b></td><td>'+
   (on?(a<=0.005?'<span class="bad">hết tiền</span>':(a<x.left-0.005?'<span style="color:#d68910">1 phần '+fmt(a)+'</span>':'<span class="ok">đủ '+fmt(a)+'</span>')):'')+'</td></tr>'}).join('')||'<tr><td colspan="11" class="muted">Không có hóa đơn phù hợp bộ lọc.</td></tr>';
- $('p_more').textContent=list.length>500?'Đang hiện 500 dòng đầu — lọc thêm để thu hẹp.':'';}
+ var h='';if(npg>1){h='<span class="muted">Trang '+PPG+'/'+npg+' · dòng '+((PPG-1)*PSZ+1)+'–'+Math.min(PPG*PSZ,list.length)+' / '+list.length+'</span> ';
+  [[1,'«'],[PPG-1,'‹'],[PPG+1,'›'],[npg,'»']].forEach(function(a){h+='<button type="button" class="btn-s" style="padding:4px 10px" '+(a[0]<1||a[0]>npg||a[0]==PPG?'disabled':'')+' onclick="PPG='+a[0]+';drawList();$(\'p_cnt\').scrollIntoView()">'+a[1]+'</button> ';});}
+ $('p_more').innerHTML=h;}
 function tgPay(no){var i=PSEL.indexOf(no);if(i>=0)PSEL.splice(i,1);else PSEL.push(no);drawList();}
 function syncRow(){var r=ROWS.find(function(x){return x.id==PB.id});if(r&&PB.dep){r.applied=PB.dep.amount-PB.dep.remain;r.n_inv=PB.done.length;r.pend_note=PB.dep.pend_note;render();}}
 function afterPay(j,keep){var id=PB.id;PB=j;PB.id=id;if(!keep)PSEL=[];syncRow();drawHead(j.msg||j.error);drawList();}
@@ -161,7 +164,7 @@ function unPay(no){if(!confirm('Bỏ gạch hóa đơn '+no+'? Tiền trả lạ
 document.addEventListener('keydown',function(e){if(e.key=='Escape'&&$('paybox').style.display=='block'){closePay();}});
 function render(){var tb=document.querySelector('#tbl tbody');tb.innerHTML='';var t=0,by={};
  ROWS.forEach(function(r){var tr=document.createElement('tr');tr.id='r'+r.id;tr.innerHTML=rowHtml(r);if(r._new)tr.className='new';tb.appendChild(tr);t+=r.amount;var k=r.service+' · '+r.bank;by[k]=(by[k]||0)+r.amount;});
- $('tot').textContent=fmt(t);$('cnt').textContent=ROWS.length;
+ $('tot').textContent=fmt(t);$('cnt').textContent=ROWS.length;if(window.paginate)paginate($('tbl'));
  var sv={};ROWS.forEach(function(r){sv[r.service]=(sv[r.service]||0)+r.amount});
  $('sums').innerHTML=Object.keys(sv).sort().map(function(k){return '<div><b>'+k+'</b>: '+fmt(sv[k])+'</div>'}).join('')+Object.keys(by).sort().map(function(k){return '<div class="muted">'+k+': '+fmt(by[k])+'</div>'}).join('');}
 function setForm(r,keepDate){$('f_id').value=r.id||'';if(!keepDate){$('f_date').value=r.dep_date||$('f_date').value;$('f_time').value=r.dep_time||'';}var u=BR.find(function(x){return x.branches.indexOf(r.branch_code)>=0});$('f_branch').value=u?(u.code+' - '+u.name):(r.branch_code||'');$('f_amount').value=r.amount!=null?r.amount:'';

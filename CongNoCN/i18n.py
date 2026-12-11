@@ -432,6 +432,7 @@ EN = {
     "(số thứ tự hiện ở ô tích).": "(the order number is shown next to the tick).",
     "/ ": "/ ", " trang — Copy ảnh / Tải ảnh lấy trang đang xem; ZIP có đủ các trang": " pages — Copy/Download take the page shown; ZIP has all pages",
     "Trang": "Page",
+    "Mỗi trang": "Per page", "Dòng ": "Rows ", "Chọn tất cả dòng trên trang đang xem": "Select all rows on this page",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",
