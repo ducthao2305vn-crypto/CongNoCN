@@ -251,7 +251,31 @@ def _fonts():
     return lambda sz, b=False: ImageFont.truetype(os.path.join(fd, "DejaVuSans-Bold.ttf" if b else "DejaVuSans.ttf"), sz)
 
 
+ROWS_PER_PAGE = 26
+
+
 def render(kicker, title, subtitle, kpis, sections, footer, lang="vi"):
+    """Chia phiếu dài thành nhiều trang ảnh (mỗi trang tối đa ROWS_PER_PAGE dòng). Trả về [png, png, ...]."""
+    flat = [(si, row) for si, s in enumerate(sections) for row in s["rows"]]
+    if len(flat) <= ROWS_PER_PAGE + 4:
+        return [_render_page(kicker, title, subtitle, kpis, sections, footer, lang)]
+    chunks = [flat[i:i + ROWS_PER_PAGE] for i in range(0, len(flat), ROWS_PER_PAGE)]
+    n, out = len(chunks), []
+    for pi, ch in enumerate(chunks, 1):
+        secs = []
+        for si, s in enumerate(sections):
+            rows = [row for sj, row in ch if sj == si]
+            if rows:
+                cont = any(sj == si for sj, _ in flat[:flat.index(ch[0])]) if ch else False
+                secs.append({"title": s["title"] + ((" " + ("(tiếp)" if lang != "en" else "(cont.)")) if cont else ""),
+                             "right": s.get("right"), "rows": rows})
+        pg = (f" · Trang {pi}/{n}" if lang != "en" else f" · Page {pi}/{n}")
+        out.append(_render_page(kicker + pg, title, subtitle, kpis if pi == 1 else [], secs,
+                                footer if pi == n else (("Xem tiếp trang sau →" if lang != "en" else "Continued on next page →")), lang))
+    return out
+
+
+def _render_page(kicker, title, subtitle, kpis, sections, footer, lang="vi"):
     """kpis: [(nhãn, giá trị, kiểu)] ; sections: [{"title", "right", "rows": [(trái, phụ, phải, kiểu)]}]"""
     from PIL import Image, ImageDraw
     F = _fonts()
@@ -374,7 +398,7 @@ def png(card, lang="vi", view="period"):
             rows.append((lt, sub, T("dư ", "bal ") + money(x["bal"]), "good" if x["dep"] > 0.005 else None))
         rows.append((T(f"= Còn lại đến {_dmy(card['asof'])}", f"= Remaining as of {_dmy(card['asof'])}"), "", money(tl["closing"]),
                      "bad" if tl["closing"] > 0.005 else "good"))
-        if len(rows) > 70:
+        if False:
             rows = rows[:1] + [(T(f"… {len(rows) - 69} ngày đầu (xem bản chữ / Excel)", f"… first {len(rows) - 69} days (see text / Excel)"), "", "", "muted")] + rows[-68:]
         bad = [d for d in tl["days"] if d["left"] > 0.005]
         rows2 = [(T(f"Bán ngày {_dmy(d['day'])}", f"Sold {_dmy(d['day'])}"),
@@ -436,7 +460,7 @@ def png(card, lang="vi", view="period"):
 
 
 # ------------------------------------------------------------------ Phiếu nhắc PAYMENT (hóa đơn gạch 1 phần / chưa gạch)
-def build_payment(con, d1, d2=None, unit=None, with_opening=True, max_rows=20):
+def build_payment(con, d1, d2=None, unit=None, with_opening=True, max_rows=10 ** 6):
     """HĐ Payment còn nợ (gạch 1 phần / chưa CK) có ngày gạch nợ trong kỳ [d1, d2]; with_opening: thêm HĐ trước kỳ còn nợ."""
     d2 = d2 or d1
     asof = max(date.today().isoformat(), d2)
@@ -534,7 +558,7 @@ def png_payment(c, lang="vi", view="inv"):
         rows = [(T(f"Ngày gạch nợ {_dmy(x['day'])}", f"Collected {_dmy(x['day'])}"),
                  T(f"{x['n']} HĐ · giá trị {money(x['amount'])} · đã CK {money(x['paid'])} · {x['days']} ngày",
                    f"{x['n']} inv. · amount {money(x['amount'])} · paid {money(x['paid'])} · {x['days']} days"),
-                 money(x["left"]), "bad" if x["days"] > 30 else ("warn" if x["paid"] > 0.005 else None)) for x in days[:45]]
+                 money(x["left"]), "bad" if x["days"] > 30 else ("warn" if x["paid"] > 0.005 else None)) for x in days]
         if len(days) > 45:
             rows.append((T(f"… và {len(days) - 45} ngày khác", f"… and {len(days) - 45} more days"), "", money(sum(x["left"] for x in days[45:])), "muted"))
         secs = [{"title": T(f"Còn nợ theo từng ngày gạch nợ ({len(days)} ngày)", f"Outstanding by collection day ({len(days)} days)"),

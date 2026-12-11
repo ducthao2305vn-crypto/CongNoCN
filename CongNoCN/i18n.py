@@ -430,6 +430,8 @@ EN = {
     "Cách trừ tiền nộp BCCS": "BCCS deposit allocation", "Nộp ngày N+1 trả cho doanh thu ngày N trước, phần dư trả nợ cũ": "Deposit on D+1 pays day D sales first, remainder pays older debt",
     "Luôn trả nợ cũ nhất trước (FIFO)": "Always pay the oldest debt first (FIFO)", "Đã lưu cách trừ tiền nộp": "Allocation method saved",
     "(số thứ tự hiện ở ô tích).": "(the order number is shown next to the tick).",
+    "/ ": "/ ", " trang — Copy ảnh / Tải ảnh lấy trang đang xem; ZIP có đủ các trang": " pages — Copy/Download take the page shown; ZIP has all pages",
+    "Trang": "Page",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

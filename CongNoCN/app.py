@@ -1091,9 +1091,13 @@ def remind_png():
     if not cards:
         return "not found", 404
     view = request.args.get("view") or ("inv" if kind == "PAYMENT" else "period")
-    data = fpng(cards[0], lang(), view)
-    return send_file(io.BytesIO(data), mimetype="image/png",
-                     download_name=f"Nhac{kind}_{unit}_{d1}_{d2}.png", as_attachment=bool(request.args.get("dl")))
+    pages = fpng(cards[0], lang(), view)
+    p = min(max(int(request.args.get("p", 1) or 1), 1), len(pages))
+    resp = send_file(io.BytesIO(pages[p - 1]), mimetype="image/png", as_attachment=bool(request.args.get("dl")),
+                     download_name=f"Nhac{kind}_{unit}_{d1}_{d2}" + (f"_trang{p}" if len(pages) > 1 else "") + ".png")
+    resp.headers["X-Pages"] = str(len(pages))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.get("/nhac-no/zip")
@@ -1109,7 +1113,9 @@ def remind_zip():
     view = request.args.get("view") or ("inv" if kind == "PAYMENT" else "period")
     with zipfile.ZipFile(buf, "w") as z:
         for c in cards:
-            z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.png", fpng(c, lang(), view))
+            pages = fpng(c, lang(), view)
+            for pi, pg in enumerate(pages, 1):
+                z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}" + (f"_trang{pi}" if len(pages) > 1 else "") + ".png", pg)
             z.writestr(f"Nhac{kind}_{c['code']}_{d1}_{d2}.txt", ftxt(c, lang(), view) if kind == "BCCS" else ftxt(c, lang()))
     buf.seek(0)
     return send_file(buf, as_attachment=True, download_name=f"Nhac{kind}_{d1}_{d2}.zip", mimetype="application/zip")

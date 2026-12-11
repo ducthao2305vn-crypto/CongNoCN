@@ -51,9 +51,10 @@
 <p class="muted">{% if kind=='BCCS' %}Mặc định kỳ = ngày hôm qua (N-1). Bỏ tích "số dư đầu kỳ" thì chỉ nhắc phần doanh thu phát sinh trong kỳ chưa nộp; tích thì nhắc cả nợ cũ. Tình trạng nộp tính đến hôm nay. {% else %}Lọc HĐ có ngày gạch nợ trong kỳ còn chưa thanh toán / thanh toán thiếu; tích để thêm HĐ trước kỳ còn nợ. {% endif %}{% if kind=='PAYMENT' %}Ảnh hiện tối đa 20 hóa đơn mỗi nhóm (cũ nhất trước); bản chữ và file Excel có đủ danh sách. {% endif %}Dùng <b>Copy ảnh</b> rồi dán thẳng vào WhatsApp / Telegram / email, hoặc <b>Copy chữ</b> để gửi dạng tin nhắn — không cần chụp màn hình.</p>
 {% if not cards %}<p>Không có đơn vị nào cần nhắc.</p>{% endif %}
 <div class="rcards">{% for c in cards %}<div class="rc">
-<img loading="lazy" src="/nhac-no/png?{{qs}}&view={{view}}&unit={{c.code|urlencode}}" alt="{{c.code}}">
+<div class="pgbar" style="display:none;gap:6px;align-items:center;margin-bottom:6px"></div>
+<img class="rimg" data-src="/nhac-no/png?{{qs}}&view={{view}}&unit={{c.code|urlencode}}" data-p="1" alt="{{c.code}}" style="min-height:120px">
 <div class="racts"><button class="btn-p" onclick="copyImg(this)">Copy ảnh</button>
-<a class="btn-s" href="/nhac-no/png?{{qs}}&view={{view}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
+<a class="btn-s dl" href="/nhac-no/png?{{qs}}&view={{view}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
 <a class="btn-s" href="/nhac-no/xlsx?{{qs}}&units={{c.code|urlencode}}">Excel</a>
 {% if kind=='PAYMENT' %}<a class="btn-s" href="?{{qs}}&unit={{c.code|urlencode}}&view={{ 'day' if view!='day' else 'inv' }}">{{ 'Xem theo ngày' if view!='day' else 'Xem theo hóa đơn' }}</a>{% endif %}
 <button class="btn-s" onclick="copyTxt(this)">Copy chữ</button><span class="st"></span></div>
@@ -65,9 +66,16 @@ function ck(v){document.querySelectorAll('.uck').forEach(function(x){x.checked=v
 function exp(all,summ){var u=all?[]:sel();if(!all&&!u.length){alert('Chưa chọn đơn vị nào');return;}
  location.href='/nhac-no/xlsx?'+QS+(u.length?'&units='+encodeURIComponent(u.join(',')):'')+(summ?'&summary=1':'');}
 function zipSel(){var u=sel();if(!u.length){alert('Chưa chọn đơn vị nào');return;}location.href='/nhac-no/zip?'+QS+'&view='+VIEW+'&units='+encodeURIComponent(u.join(','));}
+function loadImg(img,p){var u=img.dataset.src+'&p='+p;img.dataset.p=p;
+ fetch(u).then(function(r){var n=+r.headers.get('X-Pages')||1;img.dataset.n=n;return r.blob()}).then(function(b){img.src=URL.createObjectURL(b);
+  var rc=img.closest('.rc'),bar=rc.querySelector('.pgbar'),n=+img.dataset.n;rc.querySelector('.dl').href=img.dataset.src+'&dl=1&p='+p;
+  if(n>1){bar.style.display='flex';var h='<span class="muted">Trang</span>';for(var i=1;i<=n;i++)h+='<button type="button" class="'+(i==p?'btn-p':'btn-s')+'" style="padding:4px 10px" onclick="loadImg(this.closest(\'.rc\').querySelector(\'.rimg\'),'+i+')">'+i+'</button>';
+   h+='<span class="muted">/ '+n+' trang — Copy ảnh / Tải ảnh lấy trang đang xem; ZIP có đủ các trang</span>';bar.innerHTML=h;}});}
+var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);loadImg(e.target,1);}})},{rootMargin:'600px'}):null;
+document.querySelectorAll('.rimg').forEach(function(im){if(io)io.observe(im);else loadImg(im,1);});
 function done(btn,t){var s=btn.parentNode.querySelector('.st');s.textContent=t;setTimeout(function(){s.textContent=''},2500);}
-function copyImg(btn){var img=btn.closest('.rc').querySelector('img');
- fetch(img.src).then(function(r){return r.blob()}).then(function(b){return navigator.clipboard.write([new ClipboardItem({'image/png':b})])})
+function copyImg(btn){var img=btn.closest('.rc').querySelector('.rimg');
+ fetch(img.dataset.src+'&p='+(img.dataset.p||1)).then(function(r){return r.blob()}).then(function(b){return navigator.clipboard.write([new ClipboardItem({'image/png':b})])})
  .then(function(){done(btn,'✓ Đã copy ảnh – dán (Ctrl+V) vào tin nhắn')}).catch(function(e){done(btn,'Không copy được ảnh, hãy dùng Tải ảnh')});}
 function copyTxt(btn){var t=btn.closest('.rc').querySelector('textarea').value;
  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){done(btn,'✓ Đã copy chữ')}).catch(function(){var ta=btn.closest('.rc').querySelector('textarea');ta.style.display='block';ta.select();document.execCommand('copy');ta.style.display='none';done(btn,'✓ Đã copy chữ')});}
