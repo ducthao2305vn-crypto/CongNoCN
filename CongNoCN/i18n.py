@@ -423,6 +423,10 @@ EN = {
     "3. Diễn biến theo ngày (đầu kỳ → N → N+1 …)": "3. Day by day (opening → D → D+1 …)",
     "(nghỉ)": "(off)", "DT bán +": "sales +", "Nộp −": "deposit −", "trả cho: ": "applied to: ", "dư ": "bal ", "= Còn lại đến": "= Remaining as of",
     "Diễn biến theo ngày": "Day by day", "Những ngày nộp không hết / nộp trễ": "Days not fully paid / paid late",
+    "Tháng gạch nợ": "Collection month", "hoặc từ ngày": "or from", "đến ngày": "to", "Tình trạng đến": "Status as of",
+    "Chi tiết hóa đơn": "Invoice detail", "Tổng hợp theo nhân viên": "Summary by staff", "Tổng hợp theo tháng": "Summary by month",
+    "Tổng hợp theo nhân viên gạch nợ": "Summary by collector", "Tổng hợp theo tháng gạch nợ": "Summary by collection month",
+    "Tên NV": "Staff name", "Chưa CK": "Unpaid", "Gạch 1 phần": "Partly paid",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",

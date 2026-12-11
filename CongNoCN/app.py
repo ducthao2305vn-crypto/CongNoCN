@@ -834,8 +834,44 @@ def payment_open():
     if q:
         rows = [r for r in rows if q in " ".join(str(r[k] or "") for k in ("contract", "subscriber", "customer",
                                                                            "invoice_no", "address")).lower()]
+    month = request.args.get("month", "")                 # lọc theo tháng gạch nợ (YYYY-MM)
+    d1, d2 = request.args.get("d1", ""), request.args.get("d2", "")
+    if month:
+        d1, d2 = month + "-01", month + "-31"
+    if d1:
+        rows = [r for r in rows if r["pay_date"] >= d1]
+    if d2:
+        rows = [r for r in rows if r["pay_date"] <= d2]
     if not show_paid:
         rows = [r for r in rows if r["left"] > 0.005]
+    view = request.args.get("view", "detail")             # detail | staff | month
+    def group(keyf, label):
+        g = {}
+        for r in rows:
+            k = keyf(r)
+            x = g.setdefault(k, {"key": k, "name": label(r), "n": 0, "amount": 0.0, "paid": 0.0, "left": 0.0,
+                                 "n_part": 0, "n_none": 0, "oldest": r["pay_date"], "days": r["days"]})
+            x["n"] += 1
+            x["amount"] += r["amount"]
+            x["paid"] += r["paid"]
+            x["left"] += r["left"]
+            if r["left"] > 0.005:
+                x["n_part" if r["paid"] > 0.005 else "n_none"] += 1
+            if r["pay_date"] < x["oldest"]:
+                x["oldest"], x["days"] = r["pay_date"], r["days"]
+        return list(g.values())
+    summ = []
+    if view == "staff":
+        summ = sorted(group(lambda r: r["staff_code"], lambda r: r["staff_name"] or ""), key=lambda x: -x["left"])
+    elif view == "month":
+        summ = sorted(group(lambda r: r["pay_date"][:7], lambda r: ""), key=lambda x: x["key"])
+    if request.args.get("xlsx") and branch and view in ("staff", "month"):
+        head = ["NV gạch nợ" if view == "staff" else "Tháng gạch nợ", "Tên NV" if view == "staff" else "",
+                "Số HĐ", "Giá trị HĐ", "Đã CK", "Còn nợ", "HĐ gạch 1 phần", "HĐ chưa CK", "Nợ cũ nhất từ", "Số ngày"]
+        return xlsx(f"CongNoPayment_{'TheoNV' if view == 'staff' else 'TheoThang'}_{branch}_{asof}.xlsx",
+                    f"CÔNG NỢ PAYMENT {'THEO NHÂN VIÊN' if view == 'staff' else 'THEO THÁNG'} - {branch} - {d1 or '...'} → {d2 or asof}",
+                    head, [[x["key"], x["name"], x["n"], x["amount"], x["paid"], x["left"], x["n_part"], x["n_none"],
+                            x["oldest"], x["days"]] for x in summ])
     if request.args.get("xlsx") and branch:
         data = [[r["pay_date"], r["days"], r["staff_code"], r["staff_name"], r["contract"], r["subscriber"],
                  r["customer"], r["address"], r["service"], r["invoice_no"], r["amount"], r["paid"], r["left"],
@@ -845,7 +881,8 @@ def payment_open():
                      "Dịch vụ", "Số HĐ", "Số tiền", "Đã CK", "Còn nợ", "Ghi nhận"], data)
     with db.connect() as con:
         pdeps = payment_deposits(con, branch) if branch else []
-    return render_template("payment_open.html", pdeps=pdeps, branch=branch, staff=staff, q=q, asof=asof, show_paid=show_paid,
+    return render_template("payment_open.html", view=view, summ=summ, month=month, d1=d1 if not month else "", d2=d2 if not month else "",
+                           pdeps=pdeps, branch=branch, staff=staff, q=q, asof=asof, show_paid=show_paid,
                            brs=brs, rows=rows, info=info, staffs=staffs, today=today(),
                            total=sum(r["left"] for r in rows))
 

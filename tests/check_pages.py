@@ -13,7 +13,7 @@ import app as A  # noqa: E402
 
 PAGES = ["/", "/nop-tien", "/nhac-no", "/nap-doanh-thu", "/sao-ke", "/doi-chieu", "/tuan-thu", "/nop-hom-nay",
          "/bao-cao?service=BCCS", "/bao-cao?service=PAYMENT", "/bao-cao-erp", "/so-chi-tiet", "/cuoc-ton",
-         "/mapping/BCCS", "/mapping/PAYMENT", "/chi-nhanh", "/erp", "/ngay-le", "/hd-chua-gach", "/nhac-no?kind=PAYMENT"]
+         "/mapping/BCCS", "/mapping/PAYMENT", "/chi-nhanh", "/erp", "/ngay-le", "/hd-chua-gach", "/nhac-no?kind=PAYMENT", "/cuoc-ton?branch=BC19&view=staff", "/cuoc-ton?branch=BC19&view=month"]
 c = A.app.test_client()
 bad = 0
 for lang in ("en", "vi"):

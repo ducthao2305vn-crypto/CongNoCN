@@ -4,11 +4,20 @@
 <label>Chi nhánh<select name="branch" onchange="this.form.staff.value='';this.form.submit()"><option value="">-- chọn --</option>{% for b in brs %}<option value="{{b.code}}" {{'selected' if b.code==branch}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></label>
 <label>NV gạch nợ<select name="staff"><option value="">Tất cả</option>{% for c,n in staffs %}<option value="{{c}}" {{'selected' if c==staff}}>{{c}} - {{n}}</option>{% endfor %}</select></label>
 <label>Tìm KH / HĐ / hợp đồng<input name="q" value="{{q}}"></label>
-<label>Đến ngày<input type="date" name="asof" value="{{asof}}"></label>
+<label>Tháng gạch nợ<input type="month" name="month" value="{{month}}" onchange="this.form.d1.value='';this.form.d2.value=''"></label>
+<label>hoặc từ ngày<input type="date" name="d1" value="{{d1}}"></label><label>đến ngày<input type="date" name="d2" value="{{d2}}"></label>
+<label>Tình trạng đến<input type="date" name="asof" value="{{asof}}"></label>
+<label>Xem<select name="view" onchange="this.form.submit()"><option value="detail" {{'selected' if view=='detail'}}>Chi tiết hóa đơn</option><option value="staff" {{'selected' if view=='staff'}}>Tổng hợp theo nhân viên</option><option value="month" {{'selected' if view=='month'}}>Tổng hợp theo tháng</option></select></label>
 <label style="flex-direction:row;gap:4px"><input type="checkbox" name="paid" value="1" {{'checked' if show_paid}}> Hiện cả HĐ đã CK</label>
 <button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form>
 <p class="muted"><b>1 khoản nộp → nhiều hóa đơn:</b> chọn khoản nộp PAYMENT có sẵn ở ô "Lấy tiền từ" (cuối trang), tích các hóa đơn: tiền được trả lần lượt từ hóa đơn cũ nhất đến khi hết; hóa đơn cuối có thể trả 1 phần, số dư còn lại giữ trên khoản nộp để phân bổ tiếp.<br>Tích các hóa đơn khách đã chuyển khoản rồi bấm "Ghi nhận" → tạo khoản nộp PAYMENT gắn đúng hóa đơn đó. Tiền nộp nhập chung ở màn hình Nhập tiền (không gắn HĐ) được trả cho số dư đầu kỳ rồi hóa đơn cũ nhất trước.</p></div>
-{% if branch %}
+{% if branch and view in ('staff','month') %}
+<h3>{{ 'Tổng hợp theo nhân viên gạch nợ' if view=='staff' else 'Tổng hợp theo tháng gạch nợ' }}</h3>
+<table><tr><th>{{ 'NV gạch nợ' if view=='staff' else 'Tháng' }}</th>{% if view=='staff' %}<th>Tên NV</th>{% endif %}<th class="n">Số HĐ</th><th class="n">Giá trị HĐ</th><th class="n">Đã CK</th><th class="n">Còn nợ</th><th class="n">Gạch 1 phần</th><th class="n">Chưa CK</th><th>Nợ cũ nhất</th><th></th></tr>
+{% for x in summ %}<tr><td><b>{{x.key}}</b></td>{% if view=='staff' %}<td>{{x.name}}</td>{% endif %}<td class="n">{{x.n}}</td><td class="n">{{x.amount|m}}</td><td class="n">{{x.paid|m}}</td><td class="n"><b>{{x.left|m}}</b></td><td class="n">{{x.n_part or ''}}</td><td class="n">{{x.n_none or ''}}</td><td>{{x.oldest}} <span class="muted">({{x.days}} ngày)</span></td>
+<td><a href="?branch={{branch}}&asof={{asof}}&view=detail{{ '&staff=' ~ x.key if view=='staff' else '&month=' ~ x.key }}{{ '&month=' ~ month if month and view=='staff' }}{{ '&paid=1' if show_paid }}">chi tiết</a></td></tr>{% endfor %}
+<tr class="tot"><td>Tổng</td>{% if view=='staff' %}<td></td>{% endif %}<td class="n">{{summ|sum(attribute='n')}}</td><td class="n">{{summ|sum(attribute='amount')|m}}</td><td class="n">{{summ|sum(attribute='paid')|m}}</td><td class="n">{{summ|sum(attribute='left')|m}}</td><td class="n">{{summ|sum(attribute='n_part')}}</td><td class="n">{{summ|sum(attribute='n_none')}}</td><td></td><td></td></tr></table>
+{% elif branch %}
 <p>Còn nợ: <b>{{total|m}}</b> ({{ rows|selectattr('left','gt',0.005)|list|length }} hóa đơn)
 {% if info.opening_left|abs > 0.005 %} · Số dư đầu kỳ còn: <b>{{info.opening_left|m}}</b>{% endif %}
 {% if info.unallocated - info.reserved_left > 0.005 %} · <span class="bad">Tiền nộp chung chưa phân bổ hết: {{(info.unallocated - info.reserved_left)|m}}</span>{% endif %}
