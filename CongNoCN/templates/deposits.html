@@ -139,13 +139,13 @@ function drawList(){var d=PB.dep,rem=d.remain,sel=0,pre={};
   if(PF.d1&&x.pay_date<PF.d1)return false;if(PF.d2&&x.pay_date>PF.d2)return false;if(PF.st&&x.staff_code!=PF.st)return false;if(PF.svc&&x.service!=PF.svc)return false;
   if(acc&&(x.subscriber||'').toLowerCase().indexOf(acc)<0)return false;
   if(q&&((x.customer||'')+' '+(x.contract||'')+' '+x.invoice_no+' '+(x.address||'')+' '+(x.subscriber||'')).toLowerCase().indexOf(q)<0)return false;return true;});
- list.sort(function(a,b){var sa=PSEL.indexOf(a.invoice_no),sb=PSEL.indexOf(b.invoice_no);if((sa>=0)!=(sb>=0))return sa>=0?-1:1;if(sa>=0)return sa-sb;return a.pay_date<b.pay_date?-1:a.pay_date>b.pay_date?1:0;});
+ list.sort(function(a,b){return a.pay_date<b.pay_date?-1:a.pay_date>b.pay_date?1:(a.invoice_no<b.invoice_no?-1:1);}); /* thứ tự cố định: không đẩy dòng đã chọn lên đầu để bấm không bị nhảy dòng */
  window.PLIST=list.filter(function(x){return PSEL.indexOf(x.invoice_no)<0});
  var tot=list.reduce(function(a,x){return a+x.left},0);
  $('p_cnt').textContent='Hóa đơn còn nợ của chi nhánh: hiện '+list.length+' / '+PB.invoices.length+' – còn nợ '+fmt(tot);
  $('p_bar').innerHTML='<b>Đã chọn '+PSEL.length+' HĐ – '+fmt(sel)+'</b> → gạch <b>'+fmt(Math.min(sel,d.remain))+'</b>, '+
   (d.remain-sel>0.005?'khoản nộp còn dư <b>'+fmt(d.remain-sel)+'</b>':(sel-d.remain>0.005?'<span class="bad">thiếu '+fmt(sel-d.remain)+' (HĐ chọn sau sẽ trả 1 phần / chưa trả)</span>':'vừa đủ'))+
-  ' <button id="p_go" '+(PSEL.length&&d.remain>0.005?'':'disabled')+'>Ghi nhận gạch nợ</button> <span class="muted">Bấm vào dòng để chọn / bỏ. Tiền trả theo <b>thứ tự bạn chọn</b> (dòng đã chọn hiện lên đầu).</span>';
+  ' <button id="p_go" '+(PSEL.length&&d.remain>0.005?'':'disabled')+'>Ghi nhận gạch nợ</button> <span class="muted">Bấm vào dòng để chọn / bỏ. Tiền trả theo <b>thứ tự bạn chọn</b> (số thứ tự hiện ở ô tích).</span>';
  $('p_go').onclick=doPay;
  $('p_body').innerHTML=list.slice(0,500).map(function(x){var i=PSEL.indexOf(x.invoice_no),on=i>=0,a=pre[x.invoice_no];
   return '<tr data-no="'+esc(x.invoice_no)+'" style="cursor:pointer;'+(on?'background:#eef6ff':'')+'"><td><input type="checkbox" '+(on?'checked':'')+' tabindex="-1"> '+(on?'<b>'+(i+1)+'</b>':'')+'</td><td>'+x.pay_date+'</td><td><b>'+esc(x.subscriber)+'</b></td><td>'+esc(x.customer)+'<div class="muted">'+esc(x.address||'')+'</div></td><td>'+esc(x.contract)+'</td><td>'+esc(x.service||'')+'</td><td>'+esc(x.staff_code)+'</td><td>'+esc(x.invoice_no)+'</td><td class="n">'+fmt(x.amount)+'</td><td class="n"><b>'+fmt(x.left)+'</b></td><td>'+
