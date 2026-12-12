@@ -11,7 +11,7 @@ import os
 import tempfile
 from datetime import date, datetime, timedelta
 
-from flask import Flask, flash, redirect, render_template, request, send_file, url_for
+from flask import Flask, flash, redirect, render_template, request, send_file, url_for, Response
 
 import db
 import importers
@@ -1405,6 +1405,90 @@ def statements():
                  "url": lambda p: url_for("statements", **qs, p=p)}
         return render_template("statements.html", pager=pager, show_matched=show_matched, n_matched=n_matched, accs=accs, txs=txs, results=results, d1=d1, d2=d2, acc=acc, cls=cls,
                                CLS=bank.CLASSES, units=ledger.erp_options(con))
+
+
+# ---------------------------------------------------------------- Doanh thu chưa lập hóa đơn
+@app.route("/chua-lap-hd", methods=["GET", "POST"])
+def uninv_view():
+    import uninv
+    with db.connect() as con:
+        if request.method == "POST":
+            fs = request.files.get("file")
+            if not fs or not fs.filename:
+                flash("Chưa chọn file", "err")
+            else:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(fs.filename)[1].lower()) as t:
+                    fs.save(t.name)
+                    path = t.name
+                try:
+                    r = uninv.import_file(con, path, fs.filename)
+                    flash(f"Đã nạp {fs.filename}: kỳ {r['d1']} → {r['d2']}, {r['rows']} dòng, {r['staff']} nhân viên, "
+                          f"tổng {r['total']:,.2f}", "ok")
+                except Exception as ex:  # noqa: BLE001
+                    flash(f"Lỗi nạp {fs.filename}: {ex}", "err")
+                finally:
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        pass
+            return redirect(url_for("uninv_view"))
+        zero = bool(request.args.get("zero"))
+        branch = request.args.get("branch", "")
+        allr = uninv.rows(con, None, zero)
+        summ = uninv.summary(allr)
+        rs = [r for r in allr if r["br"] == branch] if branch else []
+        sts = uninv.by_staff(rs)
+        batches = con.execute("SELECT * FROM import_batches WHERE kind='CLHD' ORDER BY id DESC LIMIT 5").fetchall()
+        period = (min(r["d1"] for r in allr), max(r["d2"] for r in allr)) if allr else None
+    if request.args.get("xlsx"):
+        data = [[r["br"] if r["br"] != db.UNMAPPED else "Chưa map", r["br_name"] or "", r["staff_code"], r["staff_name"], r["grp"],
+                 r["product_code"], r["product_name"], r["qty"], r["price"], r["sub"], r["disc"], r["amount"], r["d1"], r["d2"]]
+                for r in (rs if branch else allr)]
+        return xlsx(f"ChuaLapHD_{branch or 'TatCa'}.xlsx", "DOANH THU CHƯA LẬP HÓA ĐƠN",
+                    ["Chi nhánh", "Tên CN", "Mã NV", "Tên NV", "Loại", "Mã hàng", "Hàng hóa", "Số lượng", "Đơn giá",
+                     "Tổng cộng", "Chiết khấu", "Giá trị", "Từ ngày", "Đến ngày"], data)
+    return render_template("uninv.html", summ=summ, branch=branch, sts=sts, rs=rs, batches=batches,
+                           period=period, zero=zero, UNMAPPED=db.UNMAPPED, total=sum(r["amount"] for r in allr))
+
+
+@app.get("/chua-lap-hd/png")
+def uninv_png():
+    import uninv
+    branch = request.args.get("branch", "")
+    with db.connect() as con:
+        pages = uninv.png(con, branch, lang())
+    if not pages:
+        return "not found", 404
+    p = min(max(int(request.args.get("p", 1) or 1), 1), len(pages))
+    resp = send_file(io.BytesIO(pages[p - 1]), mimetype="image/png", as_attachment=bool(request.args.get("dl")),
+                     download_name=f"NhacLapHD_{branch}" + (f"_trang{p}" if len(pages) > 1 else "") + ".png")
+    resp.headers["X-Pages"] = str(len(pages))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.get("/chua-lap-hd/txt")
+def uninv_txt():
+    import uninv
+    with db.connect() as con:
+        return Response(uninv.text(con, request.args.get("branch", ""), lang()), mimetype="text/plain")
+
+
+@app.get("/chua-lap-hd/zip")
+def uninv_zip():
+    import uninv
+    import zipfile
+    buf = io.BytesIO()
+    with db.connect() as con, zipfile.ZipFile(buf, "w") as z:
+        for b in uninv.summary(uninv.rows(con)):
+            if b["br"] == db.UNMAPPED:
+                continue
+            pages = uninv.png(con, b["br"], lang())
+            for i, pg in enumerate(pages, 1):
+                z.writestr(f"NhacLapHD_{b['br']}" + (f"_trang{i}" if len(pages) > 1 else "") + ".png", pg)
+            z.writestr(f"NhacLapHD_{b['br']}.txt", uninv.text(con, b["br"], lang()))
+    buf.seek(0)
+    return send_file(buf, mimetype="application/zip", as_attachment=True, download_name="NhacLapHoaDon.zip")
 
 
 @app.route("/doi-chieu")

@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% block body %}
+<style>
+.rcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(500px,1fr));gap:16px}
+.rc{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(10,13,18,.06)}
+.rc img{width:100%;border-radius:8px;display:block;border:1px solid var(--g200)}.rc .racts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}.rc textarea{display:none}
+.rc .st{font-size:12px;color:#067647}
+</style>
+<h2>Nhắc lập hóa đơn — Doanh thu chưa lập hóa đơn</h2>
+<div class="card"><form method="post" enctype="multipart/form-data" class="inline">
+<label>File doanh thu chưa lập HĐ (BCCS, .xls/.xlsx)<input type="file" name="file" accept=".xls,.xlsx" required></label><button class="btn-p">Nạp file</button></form>
+<p class="muted">Chỉ dùng để nhắc chi nhánh lập hóa đơn — <b>không ảnh hưởng công nợ</b>. Chi nhánh xác định theo mapping nhân viên BCCS (<a href="/mapping/BCCS">Mapping NV BCCS</a>). Nạp file mới sẽ thay dữ liệu cũ có kỳ trùng.</p>
+{% if batches %}<p class="muted">Lần nạp gần nhất: {% for b in batches[:3] %}{{b.filename}} ({{b.date_from}} → {{b.date_to}}, {{b.rows}} dòng){{', ' if not loop.last}}{% endfor %}</p>{% endif %}</div>
+{% if summ %}
+<div class="card"><form class="inline"><label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" name="zero" value="1" {{'checked' if zero}} onchange="this.form.submit()"> Hiện cả dòng giá trị 0 (hàng tặng, miễn phí)</label>
+<a class="btn-s" href="?xlsx=1{{'&zero=1' if zero}}">Excel tất cả</a><a class="btn-s" href="/chua-lap-hd/zip">Tải ZIP ảnh nhắc tất cả chi nhánh</a></form>
+<p>Kỳ: <b>{{period[0]}} → {{period[1]}}</b> · Tổng chưa lập HĐ: <b>{{total|m}}</b></p>
+<table><tr><th>Chi nhánh</th><th class="n">Số NV</th><th class="n">Số dòng</th><th class="n">Số lượng</th><th class="n">Giá trị chưa lập HĐ</th><th></th></tr>
+{% for b in summ %}<tr style="{{'background:#fff4e5' if b.br==UNMAPPED}}"><td>{% if b.br==UNMAPPED %}<b>Chưa map chi nhánh</b>{% else %}<b>{{b.br}}</b> {{b.name}}{% endif %}</td><td class="n">{{b.staff}}</td><td class="n">{{b.lines}}</td><td class="n">{{'{:,.0f}'.format(b.qty)}}</td><td class="n">{{b.amount|m}}</td>
+<td><a href="?branch={{b.br|urlencode}}{{'&zero=1' if zero}}#ct">Chi tiết</a>{% if b.br==UNMAPPED %} · <a href="/mapping/BCCS">Map NV</a>{% endif %}</td></tr>{% endfor %}
+<tr class="tot"><td>Tổng</td><td class="n">{{summ|sum(attribute='staff')}}</td><td class="n">{{summ|sum(attribute='lines')}}</td><td class="n">{{'{:,.0f}'.format(summ|sum(attribute='qty'))}}</td><td class="n">{{total|m}}</td><td></td></tr></table></div>
+{% if branch %}<div class="card" id="ct"><h3>Chi tiết {{'chưa map chi nhánh' if branch==UNMAPPED else branch}}</h3>
+<p><a class="btn-s" href="?branch={{branch|urlencode}}&xlsx=1{{'&zero=1' if zero}}">Excel</a> <a class="btn-s" href="?{{'zero=1' if zero}}">Đóng</a></p>
+<table><tr><th>Nhân viên</th><th>Loại</th><th>Mã hàng</th><th>Hàng hóa</th><th class="n">Số lượng</th><th class="n">Đơn giá</th><th class="n">Tổng cộng</th><th class="n">Chiết khấu</th><th class="n">Giá trị</th></tr>
+{% for s in sts %}{% for x in s["items"] %}<tr><td>{% if loop.first %}<b>{{s.code}}</b> {{s.name}}{% endif %}</td><td>{{x.grp}}</td><td>{{x.product_code}}</td><td>{{x.product_name}}</td><td class="n">{{'{:,.0f}'.format(x.qty)}}</td><td class="n">{{x.price|m}}</td><td class="n">{{x.sub|m}}</td><td class="n">{{x.disc|m}}</td><td class="n">{{x.amount|m}}</td></tr>{% endfor %}{% endfor %}
+<tr class="tot"><td colspan="8">Tổng</td><td class="n">{{rs|sum(attribute='amount')|m}}</td></tr></table></div>{% endif %}
+<h3>Ảnh nhắc theo chi nhánh</h3>
+<p class="muted">Dùng <b>Copy ảnh</b> rồi dán vào WhatsApp / Telegram / email, hoặc <b>Copy chữ</b> để gửi dạng tin nhắn. Phiếu dài tự chia nhiều trang.</p>
+<div class="rcards">{% for b in summ if b.br!=UNMAPPED %}<div class="rc">
+<div class="pgbar" style="display:none;gap:6px;align-items:center;margin-bottom:6px"></div>
+<img class="rimg" data-src="/chua-lap-hd/png?branch={{b.br|urlencode}}" data-p="1" alt="{{b.br}}" style="min-height:120px">
+<div class="racts"><button class="btn-p" onclick="copyImg(this)">Copy ảnh</button>
+<a class="btn-s dl" href="/chua-lap-hd/png?branch={{b.br|urlencode}}&dl=1">Tải ảnh</a>
+<button class="btn-s" onclick="copyTxt(this)" data-br="{{b.br}}">Copy chữ</button><span class="st"></span></div>
+<textarea></textarea></div>{% endfor %}</div>
+{% else %}<p>Chưa có dữ liệu. Hãy nạp file doanh thu chưa lập hóa đơn.</p>{% endif %}
+<script>
+function loadImg(img,p){var u=img.dataset.src+'&p='+p;img.dataset.p=p;
+ fetch(u).then(function(r){var n=+r.headers.get('X-Pages')||1;img.dataset.n=n;return r.blob()}).then(function(b){img.src=URL.createObjectURL(b);
+  var rc=img.closest('.rc'),bar=rc.querySelector('.pgbar'),n=+img.dataset.n;rc.querySelector('.dl').href=img.dataset.src+'&dl=1&p='+p;
+  if(n>1){bar.style.display='flex';var h='<span class="muted">Trang</span>';for(var i=1;i<=n;i++)h+='<button type="button" class="'+(i==p?'btn-p':'btn-s')+'" style="padding:4px 10px" onclick="loadImg(this.closest(\'.rc\').querySelector(\'.rimg\'),'+i+')">'+i+'</button>';
+   h+='<span class="muted">/ '+n+' trang — Copy ảnh / Tải ảnh lấy trang đang xem; ZIP có đủ các trang</span>';bar.innerHTML=h;}});}
+var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);loadImg(e.target,1);}})},{rootMargin:'600px'}):null;
+document.querySelectorAll('.rimg').forEach(function(im){if(io)io.observe(im);else loadImg(im,1);});
+function done(btn,t){var s=btn.parentNode.querySelector('.st');s.textContent=t;setTimeout(function(){s.textContent=''},2500);}
+function copyImg(btn){var img=btn.closest('.rc').querySelector('.rimg');
+ fetch(img.dataset.src+'&p='+(img.dataset.p||1)).then(function(r){return r.blob()}).then(function(b){return navigator.clipboard.write([new ClipboardItem({'image/png':b})])})
+ .then(function(){done(btn,'✓ Đã copy ảnh – dán (Ctrl+V) vào tin nhắn')}).catch(function(e){done(btn,'Không copy được ảnh, hãy dùng Tải ảnh')});}
+function copyTxt(btn){var ta0=btn.closest('.rc').querySelector('textarea');if(!ta0.value){fetch('/chua-lap-hd/txt?branch='+encodeURIComponent(btn.dataset.br)).then(function(r){return r.text()}).then(function(t){ta0.value=t;copyTxt(btn)});return;}var t=ta0.value;
+ (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){done(btn,'✓ Đã copy chữ')}).catch(function(){var ta=btn.closest('.rc').querySelector('textarea');ta.style.display='block';ta.select();document.execCommand('copy');ta.style.display='none';done(btn,'✓ Đã copy chữ')});}
+</script>
+{% endblock %}

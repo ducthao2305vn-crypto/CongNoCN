@@ -70,6 +70,7 @@ tr.erp td{background:var(--g50)!important}
 <a href="/" class="{{'on' if request.path=='/'}}">📊 Tổng quan</a>
 <a href="/nop-tien" class="{{'on' if request.path.startswith('/nop-tien')}}">💵 Nhập tiền nộp</a>
 <a href="/nhac-no" class="{{'on' if request.path.startswith('/nhac-no')}}">🔔 Nhắc nộp tiền</a>
+<a href="/chua-lap-hd" class="{{'on' if request.path.startswith('/chua-lap-hd')}}">🧾 Nhắc lập HĐ</a>
 <div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/tuan-thu') or (request.path=='/nop-hom-nay') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path=='/hd-chua-gach') or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
 <a href="/nop-hom-nay" class="{{'on' if request.path=='/nop-hom-nay'}}">Kiểm tra nộp tiền hôm nay (BCCS)</a>
 <a href="/tuan-thu" class="{{'on' if request.path=='/tuan-thu'}}">Tuân thủ nộp tiền BCCS</a>
