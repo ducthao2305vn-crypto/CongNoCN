@@ -1386,8 +1386,24 @@ def statements():
         n_matched = con.execute("SELECT COUNT(*) FROM (" + sql + ") WHERE m_dep IS NOT NULL", args).fetchone()[0]
         if not show_matched:          # mặc định ẩn giao dịch đã ghép với khoản nộp nhập tay
             sql += " AND m.deposit_id IS NULL"
-        txs = con.execute(sql + " ORDER BY t.tx_date DESC, t.id", args).fetchall()
-        return render_template("statements.html", show_matched=show_matched, n_matched=n_matched, accs=accs, txs=txs, results=results, d1=d1, d2=d2, acc=acc, cls=cls,
+        total = con.execute("SELECT COUNT(*), COALESCE(SUM(credit),0), COALESCE(SUM(debit),0) FROM (" + sql + ")", args).fetchone()
+        try:
+            ps = int(request.args.get("ps") or 100)
+        except ValueError:
+            ps = 100
+        ps = ps if ps in (50, 100, 200, 0) else 100
+        pages = max(1, -(-total[0] // ps)) if ps else 1
+        try:
+            pg = min(max(1, int(request.args.get("p") or 1)), pages)
+        except ValueError:
+            pg = 1
+        lim = f" LIMIT {ps} OFFSET {(pg - 1) * ps}" if ps else ""
+        txs = con.execute(sql + " ORDER BY t.tx_date DESC, t.id" + lim, args).fetchall()
+        qs = {k: v for k, v in request.args.items() if k not in ("p",)}
+        pager = {"pg": pg, "pages": pages, "ps": ps, "total": total[0], "credit": total[1], "debit": total[2],
+                 "from": (pg - 1) * ps + 1 if total[0] else 0, "to": min(pg * ps, total[0]) if ps else total[0],
+                 "url": lambda p: url_for("statements", **qs, p=p)}
+        return render_template("statements.html", pager=pager, show_matched=show_matched, n_matched=n_matched, accs=accs, txs=txs, results=results, d1=d1, d2=d2, acc=acc, cls=cls,
                                CLS=bank.CLASSES, units=ledger.erp_options(con))
 
 

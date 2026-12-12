@@ -17,14 +17,18 @@
 <form class="inline"><label>Từ<input type="date" name="d1" value="{{d1}}"></label><label>Đến<input type="date" name="d2" value="{{d2}}"></label>
 <label>Tài khoản<select name="acc"><option value="">Tất cả</option>{% for a in accs %}<option value="{{a.account_no}}" {{'selected' if a.account_no==acc}}>{{a.bank}} {{a.account_no}} ({{a.purpose}})</option>{% endfor %}</select></label>
 <label>Loại<select name="cls"><option value="">Tất cả tiền vào</option>{% for k,v in CLS.items() %}<option value="{{k}}" {{'selected' if k==cls}}>{{v}}</option>{% endfor %}<option value="OUT" {{'selected' if cls=='OUT'}}>Tiền ra (chi)</option></select></label>
-<label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" name="matched" value="1" {{'checked' if show_matched}} onchange="this.form.submit()"> Hiện cả giao dịch đã ghép</label><button>Lọc</button></form>
+<label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" name="matched" value="1" {{'checked' if show_matched}} onchange="this.form.submit()"> Hiện cả giao dịch đã ghép</label><label>Mỗi trang<select name="ps">{% for z in (50,100,200,0) %}<option value="{{z}}" {{'selected' if z==pager.ps}}>{{z or 'Tất cả'}}</option>{% endfor %}</select></label><button>Lọc</button></form>
 {% if n_matched and not show_matched %}<p class="muted">Đang ẩn <b>{{n_matched}}</b> giao dịch đã ghép với khoản nộp nhập tay — chỉ hiện giao dịch chưa ghép. Tích "Hiện cả giao dịch đã ghép" để xem.</p>{% endif %}
-<form method="post"><input type="hidden" name="action" value="cls">
-<table><tr><th>Ngày</th><th>NH</th><th>TK</th><th>Diễn giải</th><th class="n">Tiền vào</th><th class="n">Tiền ra</th><th>Phân loại</th><th>Đơn vị nộp – mã ERP (tùy chọn)</th><th>Ghi chú</th></tr>
+{% macro pnav() %}{% if pager.total %}<div class="pgnav"><span class="muted">Dòng {{pager.from}}–{{pager.to}} / {{pager.total}} · Tiền vào {{pager.credit|m}} · Tiền ra {{pager.debit|m}}</span>
+{% if pager.pages>1 %}{% set c=pager.pg %}<a class="btn g" href="{{pager.url(1)}}">«</a><a class="btn g" href="{{pager.url([c-1,1]|max)}}">‹</a>
+{% for p in range([c-3,1]|max, [c+3,pager.pages]|min+1) %}<a class="btn {{'' if p==c else 'g'}}" href="{{pager.url(p)}}">{{p}}</a>{% endfor %}
+<a class="btn g" href="{{pager.url([c+1,pager.pages]|min)}}">›</a><a class="btn g" href="{{pager.url(pager.pages)}}">»</a>{% endif %}</div>{% endif %}{% endmacro %}
+{{pnav()}}<form method="post"><input type="hidden" name="action" value="cls">
+<table class="nopg"><tr><th>Ngày</th><th>NH</th><th>TK</th><th>Diễn giải</th><th class="n">Tiền vào</th><th class="n">Tiền ra</th><th>Phân loại</th><th>Đơn vị nộp – mã ERP (tùy chọn)</th><th>Ghi chú</th></tr>
 {% for t in txs %}<tr style="{{'background:#fff4e5' if t.cls=='CHO'}}"><td>{{t.tx_date}}</td><td>{{t.bank}}</td><td>{{t.account_no}} <span class="muted">{{t.purpose}}</span></td><td style="max-width:420px">{{t.description}} <span class="muted">{{t.ref}}</span>{% if t.m_dep %}<br><span class="ok">✓ Đã ghép khoản nộp {{t.m_date}} · {{t.m_br}} · {{t.m_svc}}</span>{% endif %}</td>
 <td class="n">{{t.credit|m}}</td><td class="n">{{t.debit|m}}</td>
 <td>{% if t.credit>0 %}<select name="c__{{t.id}}">{% for k,v in CLS.items() %}<option value="{{k}}" {{'selected' if k==t.cls}}>{{v}}</option>{% endfor %}</select>{% if t.cls_manual %} <span class="muted">✎</span>{% endif %}{% endif %}</td>
 <td>{% if t.credit>0 %}<select name="b__{{t.id}}" style="max-width:260px"><option value="">--</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==(t.erp_code or '') }}>{{u.code}} - {{u.name}}</option>{% endfor %}</select>{% endif %}</td>
 <td>{% if t.credit>0 %}<input name="n__{{t.id}}" value="{{t.note or ''}}" style="width:200px" placeholder="ghi chú">{% else %}{{t.note or ''}}{% endif %}</td></tr>{% endfor %}</table>
-{% if txs %}<button>Lưu phân loại</button>{% endif %}</form>
+{% if txs %}<button>Lưu phân loại</button>{% endif %}</form>{{pnav()}}
 {% endblock %}
