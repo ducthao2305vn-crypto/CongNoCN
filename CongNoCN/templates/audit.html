@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block body %}
 <h2>Kiểm tra sai lệch import</h2>
-<div class="card"><form method="post" enctype="multipart/form-data" class="inline">
+<div class="card"><form method="post" enctype="multipart/form-data" class="inline" data-noconfirm>
 <label>Loại file<select name="kind">
 <option value="BCCS" {{'selected' if kind=='BCCS'}}>BCCS – doanh thu lũy kế (từ ngày 1 đến nay)</option>
 <option value="PAYMENT" {{'selected' if kind=='PAYMENT'}}>Payment – gạch nợ cả giai đoạn</option>

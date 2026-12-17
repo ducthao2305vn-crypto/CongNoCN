@@ -189,4 +189,14 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')document.get
 document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('main table').forEach(setup);});
 })();
 </script>
+<script>
+/* Hỏi xác nhận trước mọi thao tác ghi dữ liệu (form POST) để tránh bấm nhầm. Form có data-noconfirm hoặc đã tự hỏi thì bỏ qua. */
+document.addEventListener('submit',function(e){var f=e.target;if((f.method||'').toLowerCase()!=='post'||f.hasAttribute('data-noconfirm')||f._ok)return;
+ var oc=(f.getAttribute('onsubmit')||'')+((e.submitter&&e.submitter.getAttribute('onclick'))||'');if(/confirm\(/.test(oc))return;
+ var b=e.submitter||f.querySelector('button,[type=submit]'),lbl=b?(b.innerText||b.value||'').trim():'';
+ var fi=f.querySelector('input[type=file]'),fn=fi&&fi.files&&fi.files.length?Array.prototype.map.call(fi.files,function(x){return x.name}).join(', '):'';
+ if(!confirm('Bạn chắc chắn muốn thực hiện: '+(lbl||'Lưu')+(fn?'\n'+fn:'')+' ?')){e.preventDefault();e.stopImmediatePropagation();}},true);
+/* select tự gửi form (onchange submit) không qua sự kiện submit: bọc lại */
+(function(){var o=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.submit=function(){if((this.method||'').toLowerCase()==='post'&&!this.hasAttribute('data-noconfirm')&&!confirm('Bạn chắc chắn muốn lưu thay đổi này?'))return;return o.call(this);};})();
+</script>
 </body></html>

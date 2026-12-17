@@ -485,6 +485,11 @@ EN = {
     "↳ Khoản nộp ": "↳ Deposit ", "Đã thanh toán": "Paid",
     "Mẫu tin ngắn dán vào nhóm WhatsApp": "Short message to paste into the WhatsApp group", "Mẫu email có tiêu đề và lời chào": "Email template with subject and greeting",
     "✓ Đã copy mẫu WhatsApp – dán vào nhóm": "✓ WhatsApp message copied – paste into the group", "✓ Đã copy mẫu email (dòng đầu là tiêu đề)": "✓ Email copied (first line is the subject)",
+    "Bạn chắc chắn muốn thực hiện: ": "Are you sure you want to: ", "Bạn chắc chắn muốn lưu thay đổi này?": "Save this change?",
+    "Xác nhận GHÉP khoản nộp ": "Confirm MATCH deposit ", ") với giao dịch sao kê đã chọn?": ") with the selected statement transaction?",
+    "Xác nhận BỎ GHÉP khoản nộp ": "Confirm UNMATCH deposit ", ") khỏi giao dịch sao kê?": ") from the statement transaction?",
+    "Lưu ghi chú cho khoản nộp này?": "Save note for this deposit?", "Xác nhận GẠCH ": "Confirm applying ", " hóa đơn vào khoản nộp này?": " invoices to this deposit?",
+    "Xác nhận SỬA": "Confirm EDIT", "Xác nhận LƯU": "Confirm SAVE", " khoản nộp:": " deposit:", "Số tiền: ": "Amount: ", "Ngày: ": "Date: ", " dòng tiền nộp?": " deposit rows?",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",
