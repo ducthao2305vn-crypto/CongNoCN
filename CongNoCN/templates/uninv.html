@@ -30,8 +30,10 @@
 <img class="rimg" data-src="/chua-lap-hd/png?branch={{b.br|urlencode}}" data-p="1" alt="{{b.br}}" style="min-height:120px">
 <div class="racts"><button class="btn-p" onclick="copyImg(this)">Copy ảnh</button>
 <a class="btn-s dl" href="/chua-lap-hd/png?branch={{b.br|urlencode}}&dl=1">Tải ảnh</a>
-<button class="btn-s" onclick="copyTxt(this)" data-br="{{b.br}}">Copy chữ</button><span class="st"></span></div>
-<textarea></textarea></div>{% endfor %}</div>
+<button class="btn-s" onclick="copyTxt(this)" data-br="{{b.br}}">Copy chữ</button>
+<button class="btn-s" onclick="copyMsg(this,'wa')" data-br="{{b.br}}" title="Mẫu tin ngắn dán vào nhóm WhatsApp">💬 Copy WhatsApp</button>
+<button class="btn-s" onclick="copyMsg(this,'mail')" data-br="{{b.br}}" title="Mẫu email có tiêu đề và lời chào">✉️ Copy Email</button><span class="st"></span></div>
+<textarea></textarea><textarea class="m_wa"></textarea><textarea class="m_mail"></textarea></div>{% endfor %}</div>
 {% else %}<p>Chưa có dữ liệu. Hãy nạp file doanh thu chưa lập hóa đơn.</p>{% endif %}
 <script>
 function loadImg(img,p){var u=img.dataset.src+'&p='+p;img.dataset.p=p;
@@ -47,5 +49,9 @@ function copyImg(btn){var img=btn.closest('.rc').querySelector('.rimg');
  .then(function(){done(btn,'✓ Đã copy ảnh – dán (Ctrl+V) vào tin nhắn')}).catch(function(e){done(btn,'Không copy được ảnh, hãy dùng Tải ảnh')});}
 function copyTxt(btn){var ta0=btn.closest('.rc').querySelector('textarea');if(!ta0.value){fetch('/chua-lap-hd/txt?branch='+encodeURIComponent(btn.dataset.br)).then(function(r){return r.text()}).then(function(t){ta0.value=t;copyTxt(btn)});return;}var t=ta0.value;
  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){done(btn,'✓ Đã copy chữ')}).catch(function(){var ta=btn.closest('.rc').querySelector('textarea');ta.style.display='block';ta.select();document.execCommand('copy');ta.style.display='none';done(btn,'✓ Đã copy chữ')});}
+function copyMsg(btn,k){var ta=btn.closest('.rc').querySelector('.m_'+k);
+ function ok(){done(btn,k=='wa'?'✓ Đã copy mẫu WhatsApp – dán vào nhóm':'✓ Đã copy mẫu email (dòng đầu là tiêu đề)')}
+ function cp(){(navigator.clipboard?navigator.clipboard.writeText(ta.value):Promise.reject()).then(ok).catch(function(){ta.style.display='block';ta.select();document.execCommand('copy');ta.style.display='none';ok()});}
+ if(ta.value)return cp();fetch('/chua-lap-hd/txt?fmt='+k+'&branch='+encodeURIComponent(btn.dataset.br)).then(function(r){return r.text()}).then(function(t){ta.value=t;cp()});}
 </script>
 {% endblock %}

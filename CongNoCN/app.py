@@ -1071,6 +1071,7 @@ def _remind_cards(con, kind, d1, d2, unit, op):
 
 @app.route("/nhac-no")
 def remind_view():
+    import msgs
     kind, d1, d2, unit, op = _remind_args()
     with db.connect() as con:
         units = ledger.erp_options(con)
@@ -1078,6 +1079,7 @@ def remind_view():
     view = request.args.get("view") or ("inv" if kind == "PAYMENT" else "period")
     for c in cards:
         c["text"] = ftxt(c, lang(), view) if kind == "BCCS" else ftxt(c, lang())
+        c["wa"], c["mail"] = msgs.bccs(c, lang(), view) if kind == "BCCS" else msgs.payment(c, lang())
     return render_template("remind.html", cards=cards, d1=d1, d2=d2, unit=unit or "", units=units, kind=kind, op=op,
                            view=view,
                            qs=f"kind={kind}&d1={d1}&d2={d2}&op={'1' if op else '0'}")
@@ -1470,8 +1472,16 @@ def uninv_png():
 @app.get("/chua-lap-hd/txt")
 def uninv_txt():
     import uninv
+    import msgs
+    br, fmt = request.args.get("branch", ""), request.args.get("fmt", "")
     with db.connect() as con:
-        return Response(uninv.text(con, request.args.get("branch", ""), lang()), mimetype="text/plain")
+        if fmt in ("wa", "mail"):
+            rs = uninv.rows(con, br)
+            if not rs:
+                return Response("", mimetype="text/plain")
+            wa, mail = msgs.uninv(br, rs[0]["br_name"] or br, rs, lang())
+            return Response(wa if fmt == "wa" else mail, mimetype="text/plain")
+        return Response(uninv.text(con, br, lang()), mimetype="text/plain")
 
 
 @app.get("/chua-lap-hd/zip")

@@ -57,8 +57,10 @@
 <a class="btn-s dl" href="/nhac-no/png?{{qs}}&view={{view}}&unit={{c.code|urlencode}}&dl=1">Tải ảnh</a>
 <a class="btn-s" href="/nhac-no/xlsx?{{qs}}&units={{c.code|urlencode}}">Excel</a>
 {% if kind=='PAYMENT' %}<a class="btn-s" href="?{{qs}}&unit={{c.code|urlencode}}&view={{ 'day' if view!='day' else 'inv' }}">{{ 'Xem theo ngày' if view!='day' else 'Xem theo hóa đơn' }}</a>{% endif %}
-<button class="btn-s" onclick="copyTxt(this)">Copy chữ</button><span class="st"></span></div>
-<textarea>{{c.text}}</textarea></div>{% endfor %}</div></div>
+<button class="btn-s" onclick="copyTxt(this)">Copy chữ</button>
+<button class="btn-s" onclick="copyMsg(this,'wa')" title="Mẫu tin ngắn dán vào nhóm WhatsApp">💬 Copy WhatsApp</button>
+<button class="btn-s" onclick="copyMsg(this,'mail')" title="Mẫu email có tiêu đề và lời chào">✉️ Copy Email</button><span class="st"></span></div>
+<textarea>{{c.text}}</textarea><textarea class="m_wa">{{c.wa}}</textarea><textarea class="m_mail">{{c.mail}}</textarea></div>{% endfor %}</div></div>
 <script>
 var QS="{{qs}}",VIEW="{{view}}";
 function sel(){return Array.prototype.map.call(document.querySelectorAll('.uck:checked'),function(x){return x.value});}
@@ -79,5 +81,8 @@ function copyImg(btn){var img=btn.closest('.rc').querySelector('.rimg');
  .then(function(){done(btn,'✓ Đã copy ảnh – dán (Ctrl+V) vào tin nhắn')}).catch(function(e){done(btn,'Không copy được ảnh, hãy dùng Tải ảnh')});}
 function copyTxt(btn){var t=btn.closest('.rc').querySelector('textarea').value;
  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){done(btn,'✓ Đã copy chữ')}).catch(function(){var ta=btn.closest('.rc').querySelector('textarea');ta.style.display='block';ta.select();document.execCommand('copy');ta.style.display='none';done(btn,'✓ Đã copy chữ')});}
+function copyMsg(btn,k){var ta=btn.closest('.rc').querySelector('.m_'+k);
+ function ok(){done(btn,k=='wa'?'✓ Đã copy mẫu WhatsApp – dán vào nhóm':'✓ Đã copy mẫu email (dòng đầu là tiêu đề)')}
+ (navigator.clipboard?navigator.clipboard.writeText(ta.value):Promise.reject()).then(ok).catch(function(){ta.style.display='block';ta.select();document.execCommand('copy');ta.style.display='none';ok()});}
 </script>
 {% endblock %}

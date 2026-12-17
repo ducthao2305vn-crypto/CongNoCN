@@ -483,6 +483,8 @@ EN = {
     "Mở trong Payment theo hóa đơn": "Open in Payment by invoice", "Tài khoản / thuê bao ": "Account / subscriber ",
     "Tiền nộp có ghi chú chứa": "Deposits with note containing", "Sao kê có diễn giải chứa": "Statement lines containing",
     "↳ Khoản nộp ": "↳ Deposit ", "Đã thanh toán": "Paid",
+    "Mẫu tin ngắn dán vào nhóm WhatsApp": "Short message to paste into the WhatsApp group", "Mẫu email có tiêu đề và lời chào": "Email template with subject and greeting",
+    "✓ Đã copy mẫu WhatsApp – dán vào nhóm": "✓ WhatsApp message copied – paste into the group", "✓ Đã copy mẫu email (dòng đầu là tiêu đề)": "✓ Email copied (first line is the subject)",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",
