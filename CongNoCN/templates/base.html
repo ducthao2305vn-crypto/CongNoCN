@@ -82,9 +82,10 @@ tr.erp td{background:var(--g50)!important}
 <a href="/so-chi-tiet" class="{{'on' if request.path=='/so-chi-tiet'}}">Sổ chi tiết CN</a>
 <a href="/doi-chieu" class="{{'on' if request.path=='/doi-chieu'}}">Đối chiếu NH</a>
 </div></div>
-<div class="dd {{'on' if (request.path.startswith('/nap')) or (request.path=='/sao-ke')}}"><span class="ddh" tabindex="0">📥 Import ▾</span><div class="ddm">
+<div class="dd {{'on' if (request.path.startswith('/nap')) or (request.path=='/sao-ke') or (request.path=='/kiem-tra-import')}}"><span class="ddh" tabindex="0">📥 Import ▾</span><div class="ddm">
 <a href="/nap-doanh-thu" class="{{'on' if request.path.startswith('/nap')}}">Nạp doanh thu</a>
 <a href="/sao-ke" class="{{'on' if request.path=='/sao-ke'}}">Sao kê NH</a>
+<a href="/kiem-tra-import" class="{{'on' if request.path=='/kiem-tra-import'}}">🔍 Kiểm tra sai lệch import</a>
 </div></div>
 <div class="dd {{'on' if (request.path=='/chi-nhanh') or (request.path=='/erp') or (request.path=='/ngay-le') or (request.path=='/mapping/PAYMENT') or (request.path=='/mapping/BCCS')}}"><span class="ddh" tabindex="0">⚙️ Cấu hình ▾</span><div class="ddm">
 <a href="/chi-nhanh" class="{{'on' if request.path=='/chi-nhanh'}}">Chi nhánh / Số dư đầu</a>

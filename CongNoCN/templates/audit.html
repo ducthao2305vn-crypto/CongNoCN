@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% block body %}
+<h2>Kiểm tra sai lệch import</h2>
+<div class="card"><form method="post" enctype="multipart/form-data" class="inline">
+<label>Loại file<select name="kind">
+<option value="BCCS" {{'selected' if kind=='BCCS'}}>BCCS – doanh thu lũy kế (từ ngày 1 đến nay)</option>
+<option value="PAYMENT" {{'selected' if kind=='PAYMENT'}}>Payment – gạch nợ cả giai đoạn</option>
+<option value="SAOKE" {{'selected' if kind=='SAOKE'}}>Sao kê ngân hàng (1 tài khoản)</option></select></label>
+<label>File xuất lại từ hệ thống<input type="file" name="file" accept=".xls,.xlsx,.csv,.txt" required></label><button class="btn-p">Kiểm tra file</button></form>
+<p class="muted">Xuất lại báo cáo <b>cả giai đoạn</b> từ hệ thống rồi nạp vào đây. App so với dữ liệu đã import hàng ngày và chỉ ra phần lệch (giao dịch bị hủy sau khi import, import thiếu ngày/file, số tiền thay đổi). <b>Chỉ kiểm tra, không sửa dữ liệu.</b> Muốn cập nhật: nạp lại file ngày bị lệch ở mục Nạp doanh thu / Sao kê NH.</p>
+{% if err %}<p class="bad">{{err}}</p>{% endif %}</div>
+{% if res %}
+<div class="card">
+<h3>{{ {'BCCS':'BCCS','PAYMENT':'Payment','SAOKE':'Sao kê ngân hàng'}[res.kind] }} · {{res.filename}}</h3>
+<p>Kỳ: <b>{{res.d1}} → {{res.d2}}</b>{% if res.kind=='SAOKE' %} · TK <b>{{res.account}}</b> {{res.bank}}{% if not res.known %} <span class="bad">(tài khoản chưa có trong app)</span>{% endif %}{% endif %}</p>
+<table class="nopg" style="max-width:720px"><tr><th></th><th class="n">Theo file</th><th class="n">Trong app</th><th class="n">Chênh lệch</th></tr>
+<tr><td>{{ 'Tổng tiền vào' if res.kind=='SAOKE' else 'Tổng doanh thu' }}</td><td class="n">{{res.file_total|m}}</td><td class="n">{{res.db_total|m}}</td><td class="n {{'bad' if res.diff|abs>0.005 else 'ok'}}"><b>{{res.diff|m}}</b></td></tr>
+<tr><td>{{ {'BCCS':'Số nhân viên','PAYMENT':'Số hóa đơn','SAOKE':'Số giao dịch'}[res.kind] }}</td><td class="n">{{res.n_file}}</td><td class="n">{{res.n_db}}</td><td class="n">{{res.n_file-res.n_db}}</td></tr></table>
+{% set nerr = (res.staff|length + res.branches|length + res.missing_days|length) if res.kind=='BCCS' else ((res.invoices|length) if res.kind=='PAYMENT' else (res.only_file|length + res.only_db|length + res.days|length)) %}
+{% if nerr == 0 %}<p class="ok"><b>✓ Khớp hoàn toàn — không có sai lệch.</b></p>{% else %}<p class="bad"><b>Có sai lệch</b> — xem chi tiết bên dưới.</p> <a class="btn-s" href="/kiem-tra-import/xlsx?t={{res.token}}">Xuất Excel sai lệch</a>{% endif %}
+</div>
+
+{% if res.kind=='BCCS' %}
+{% if res.missing_days %}<div class="card"><h3>Ngày chưa import ({{res.missing_days|length}})</h3><p class="muted">Ngày trong kỳ chưa nạp file BCCS nào (bỏ qua nếu là ngày không có doanh thu).</p><p>{% for d in res.missing_days %}<span class="badge">{{d}}</span> {% endfor %}</p></div>{% endif %}
+{% if res.branches %}<div class="card"><h3>Lệch theo chi nhánh (TH_CN)</h3><table><tr><th>Chi nhánh</th><th class="n">Theo file</th><th class="n">Trong app</th><th class="n">Chênh lệch</th></tr>
+{% for b in res.branches %}<tr><td>{{b.code}}</td><td class="n">{{b.file|m}}</td><td class="n">{{b.db|m}}</td><td class="n bad">{{b.diff|m}}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if res.staff %}<div class="card"><h3>Lệch theo nhân viên ({{res.staff|length}})</h3>
+<table><tr><th>Nhân viên</th><th>Loại lệch</th><th class="n">Theo file</th><th class="n">Trong app</th><th class="n">Chênh lệch</th><th>Doanh thu từng ngày đã import</th></tr>
+{% for s in res.staff %}<tr><td><b>{{s.code}}</b> {{s.name}}</td><td>{{KIND[s.kind]}}</td><td class="n">{{s.file|m}}</td><td class="n">{{s.db|m}}</td><td class="n bad"><b>{{s.diff|m}}</b></td>
+<td class="muted" style="font-size:12px">{% for d,a in s.days %}{{d[8:10]}}/{{d[5:7]}}: {{a|m}}{{' · ' if not loop.last}}{% endfor %}</td></tr>{% endfor %}</table>
+<p class="muted">Chênh lệch dương: file nhiều hơn app (import thiếu). Âm: app nhiều hơn file (giao dịch đã bị hủy sau khi import). Đối chiếu cột "từng ngày" để tìm ngày cần nạp lại.</p></div>{% endif %}
+{% endif %}
+
+{% if res.kind=='PAYMENT' %}
+{% if res.accounts %}<div class="card"><h3>Lệch theo tài khoản ({{res.accounts|length}})</h3>
+<table><tr><th>Tài khoản</th><th>Khách hàng</th><th class="n">Số HĐ file</th><th class="n">Số HĐ app</th><th class="n">Theo file</th><th class="n">Trong app</th><th class="n">Chênh lệch</th></tr>
+{% for a in res.accounts %}<tr><td>{{a.contract}}</td><td>{{a.customer}}</td><td class="n">{{a.n_file}}</td><td class="n">{{a.n_db}}</td><td class="n">{{a.file|m}}</td><td class="n">{{a.db|m}}</td><td class="n bad"><b>{{a.diff|m}}</b></td></tr>{% endfor %}</table></div>{% endif %}
+{% if res.invoices %}<div class="card"><h3>Lệch theo hóa đơn ({{res.invoices|length}})</h3>
+<table><tr><th>Số HĐ</th><th>Tài khoản</th><th>Khách hàng</th><th>Ngày gạch nợ</th><th>NV</th><th>Loại lệch</th><th class="n">Theo file</th><th class="n">Trong app</th><th class="n">Chênh lệch</th><th>Chi tiết</th></tr>
+{% for i in res.invoices %}<tr><td>{{i.invoice_no}}</td><td>{{i.contract}}</td><td>{{i.customer}}</td><td>{{i.pay_date}}</td><td>{{i.staff_code}}</td><td>{{KIND[i.kind]}}</td><td class="n">{{i.file|m}}</td><td class="n">{{i.db|m}}</td><td class="n bad">{{i.diff|m}}</td><td class="muted" style="font-size:12px">{{i.note}}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endif %}
+
+{% if res.kind=='SAOKE' %}
+{% if res.days %}<div class="card"><h3>Ngày bị lệch ({{res.days|length}})</h3>
+<table><tr><th>Ngày</th><th class="n">Số GD file</th><th class="n">Số GD app</th><th class="n">Tiền vào file</th><th class="n">Tiền vào app</th><th class="n">Lệch tiền vào</th><th class="n">Tiền ra file</th><th class="n">Tiền ra app</th><th class="n">Lệch tiền ra</th></tr>
+{% for d in res.days %}<tr><td>{{d.date}}</td><td class="n">{{d.fn}}</td><td class="n">{{d.dn}}</td><td class="n">{{d.fc|m}}</td><td class="n">{{d.dc|m}}</td><td class="n {{'bad' if d.diff_c|abs>0.005}}">{{d.diff_c|m}}</td><td class="n">{{d.fd|m}}</td><td class="n">{{d.dd|m}}</td><td class="n {{'bad' if d.diff_d|abs>0.005}}">{{d.diff_d|m}}</td></tr>{% endfor %}</table></div>{% endif %}
+{% for title, ls in [('Giao dịch có trong file nhưng chưa có trong app (import thiếu)', res.only_file), ('Giao dịch có trong app nhưng không có trong file (trùng / sai / đã bị điều chỉnh)', res.only_db)] %}{% if ls %}
+<div class="card"><h3>{{title}} ({{ls|length}})</h3><table><tr><th>Ngày</th><th>Diễn giải</th><th>Tham chiếu</th><th class="n">Tiền vào</th><th class="n">Tiền ra</th><th class="n">Số dư</th></tr>
+{% for t in ls %}<tr><td>{{t.date}}</td><td style="max-width:460px">{{t.desc}}</td><td>{{t.ref}}</td><td class="n">{{t.credit|m}}</td><td class="n">{{t.debit|m}}</td><td class="n">{{(t.balance or 0)|m}}</td></tr>{% endfor %}</table></div>{% endif %}{% endfor %}
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1491,6 +1491,76 @@ def uninv_zip():
     return send_file(buf, mimetype="application/zip", as_attachment=True, download_name="NhacLapHoaDon.zip")
 
 
+# ---------------------------------------------------------------- Đối chiếu import (chỉ đọc)
+AUDIT_CACHE = {}
+
+
+@app.route("/kiem-tra-import", methods=["GET", "POST"])
+def audit_view():
+    import audit
+    import uuid
+    res = err = None
+    kind = request.form.get("kind") or request.args.get("kind") or "BCCS"
+    if request.method == "POST":
+        fs = request.files.get("file")
+        if not fs or not fs.filename:
+            err = "Chưa chọn file"
+        else:
+            raw = fs.read()
+            path = None
+            try:
+                with db.connect() as con:
+                    if kind == "SAOKE":
+                        res = audit.statement(con, raw, fs.filename)
+                    else:
+                        with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(fs.filename)[1].lower()) as t:
+                            t.write(raw)
+                            path = t.name
+                        res = audit.bccs(con, path) if kind == "BCCS" else audit.payment(con, path)
+                res["filename"] = fs.filename
+                tok = uuid.uuid4().hex[:12]
+                AUDIT_CACHE.clear() if len(AUDIT_CACHE) > 20 else None
+                AUDIT_CACHE[tok] = res
+                res["token"] = tok
+            except Exception as ex:  # noqa: BLE001
+                err = f"Lỗi đọc file {fs.filename}: {ex}"
+            finally:
+                if path:
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        pass
+    return render_template("audit.html", res=res, err=err, kind=kind, KIND=audit.KIND_VI)
+
+
+@app.get("/kiem-tra-import/xlsx")
+def audit_xlsx():
+    import audit
+    import openpyxl
+    from openpyxl.styles import Font
+    res = AUDIT_CACHE.get(request.args.get("t", ""))
+    if not res:
+        return redirect(url_for("audit_view"))
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    tr = (lambda s: s)
+    if lang() == "en":
+        import i18n
+        tr = i18n.tr_cell
+    for name, head, rows in audit.xlsx_rows(res):
+        ws = wb.create_sheet(name[:31])
+        ws.append([tr(h) for h in head])
+        for c in ws[1]:
+            c.font = Font(bold=True)
+        for r in rows:
+            ws.append([tr(v) if isinstance(v, str) else v for v in r])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=f"KiemTraImport_{res['kind']}_{res['d1']}_{res['d2']}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 @app.route("/doi-chieu")
 def reconcile_view():
     import bank
