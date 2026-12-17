@@ -1561,6 +1561,13 @@ def audit_xlsx():
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
+@app.get("/api/lien-ket")
+def api_link():
+    import lienket
+    with db.connect() as con:
+        return {"v": request.args.get("v", ""), "sections": lienket.lookup(con, request.args.get("v", ""))}
+
+
 @app.route("/doi-chieu")
 def reconcile_view():
     import bank

@@ -61,6 +61,13 @@ details>summary{cursor:pointer}
 .kpi .card b{color:var(--g900)}
 table.noag .ag{display:none}
 tr.pghide{display:none!important}
+main table th.sortable{cursor:pointer;user-select:none}main table th.sortable:hover{color:var(--brand700)}
+main table th .sar{font-size:10px;color:var(--g400);margin-left:3px}main table th.sorted .sar{color:var(--brand)}
+main table td{cursor:default}
+#lkbox{position:fixed;inset:0;background:rgba(10,13,18,.35);z-index:200;display:none;align-items:flex-start;justify-content:center;padding:60px 16px;overflow:auto}
+#lkbox .lkc{background:#fff;border-radius:12px;max-width:860px;width:100%;padding:18px 20px;box-shadow:0 12px 32px rgba(10,13,18,.2)}
+#lkbox h4{margin:14px 0 6px;color:var(--brand700)}#lkbox table{font-size:13px;margin:0}#lkbox .lkl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#lkbox .lkl a{padding:4px 10px;border:1px solid var(--g300);border-radius:6px;font-size:12.5px;text-decoration:none}
 .pgnav{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-6px 0 16px}.pgnav button,.pgnav a.btn{padding:4px 10px;font-size:12.5px;min-width:34px;text-align:center;text-decoration:none}
 tr.nv{display:none;background:var(--g25);font-size:13px;color:var(--g700)} table.shownv tr.nv{display:table-row}
 tr.erp td{background:var(--g50)!important}
@@ -132,6 +139,54 @@ window.paginate=function(t,reset){
   bar.querySelector('.pgsz').onchange=function(){pg.size=+this.value;localStorage.setItem('pgsize',pg.size);pg.page=1;paginate(t);};
 };
 document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('main table').forEach(function(t){if(!t.closest('#paybox'))paginate(t);});});
+})();
+</script>
+<div id="lkbox" onclick="if(event.target===this)this.style.display='none'"><div class="lkc"><div style="display:flex;justify-content:space-between;align-items:center"><b id="lkt">Dữ liệu liên kết</b><button type="button" class="btn g" onclick="document.getElementById('lkbox').style.display='none'">Đóng</button></div><div id="lkb"></div></div></div>
+<script>
+/* 1) Sắp xếp: bấm tiêu đề cột (bấm lần nữa để đảo chiều). 2) Nhấn đúp vào ô: xem dữ liệu liên kết. */
+(function(){
+function txt(r,i){var c=r.cells[i];return c?c.innerText.trim():'';}
+function val(s){var t=s.replace(/[,\s$]/g,'');if(/^-?\d+(\.\d+)?$/.test(t))return [0,parseFloat(t)];
+ var m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);if(m)return [1,m[3]+'-'+m[2]+'-'+m[1]];return [1,s.toLowerCase()];}
+function isHead(r){return r.querySelector('th')&&!r.querySelector('td');}
+function setup(t){
+ if(t.classList.contains('nosort')||t._sortOk)return;var hr=Array.prototype.find.call(t.rows,isHead);if(!hr)return;t._sortOk=1;
+ Array.prototype.forEach.call(hr.cells,function(th,ci){if(th.colSpan>1||th.querySelector('input,select,button'))return;
+  th.classList.add('sortable');th.title='Bấm để sắp xếp';th.insertAdjacentHTML('beforeend','<span class="sar">⇅</span>');
+  th.addEventListener('click',function(){var dir=(t._sc===ci&&t._sd===1)?-1:1;t._sc=ci;t._sd=dir;doSort(t,hr,th,ci,dir);});});}
+function doSort(t,hr,th,ci,dir){
+   Array.prototype.forEach.call(hr.cells,function(x){x.classList.remove('sorted');var a=x.querySelector('.sar');if(a)a.textContent='⇅';});
+   th.classList.add('sorted');th.querySelector('.sar').textContent=dir>0?'▲':'▼';
+   var g=[],cur=null,tail=null;Array.prototype.forEach.call(t.rows,function(r){
+    if(isHead(r)||r.classList.contains('keep'))return;
+    if(r.classList.contains('tot')){if(!tail)tail=r;return;}
+    if(r.classList.contains('nv')||r.classList.contains('ch')||r.classList.contains('det')){if(cur)cur.push(r);return;}
+    cur=[r];g.push(cur);});
+   if(!g.length)return;var body=g[0][0].parentNode;
+   g.forEach(function(x,i){x._i=i;x._v=val(txt(x[0],ci));});
+   g.sort(function(a,b){var A=a._v,B=b._v;if(A[1]===''&&B[1]!=='')return 1;if(B[1]===''&&A[1]!=='')return -1;
+    if(A[0]!==B[0])return (A[0]-B[0])*dir;return (A[1]<B[1]?-1:A[1]>B[1]?1:a._i-b._i)*dir;});
+   g.forEach(function(x){x.forEach(function(r){if(tail&&tail.parentNode===body)body.insertBefore(r,tail);else body.appendChild(r);});});
+   if(window.paginate)paginate(t,true);}
+window.sortable=setup;
+window.resort=function(t){if(!t||t._sc==null)return;var hr=Array.prototype.find.call(t.rows,isHead);doSort(t,hr,hr.cells[t._sc],t._sc,t._sd);};
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]});}
+function show(v,d){var b=document.getElementById('lkb'),h='';
+ document.getElementById('lkt').textContent='Dữ liệu liên kết: '+v;
+ if(!d.sections.length)h='<p class="muted">Không tìm thấy dữ liệu liên kết cho giá trị này.</p>';
+ d.sections.forEach(function(s){h+='<h4>'+esc(s.title)+'</h4>';
+  if(s.rows&&s.rows.length){h+='<table class="nopg nosort">'+(s.head?'<tr>'+s.head.map(function(x){return '<th>'+esc(x)+'</th>'}).join('')+'</tr>':'')+
+   s.rows.map(function(r){return '<tr>'+r.map(function(c,i){return (s.head?'<td>':(i?'<td><b>':'<td class="muted">'))+esc(c)+(s.head||!i?'</td>':'</b></td>')}).join('')+'</tr>'}).join('')+'</table>';}
+  if(s.foot)h+='<p class="muted">'+esc(s.foot)+'</p>';
+  if(s.links&&s.links.length)h+='<div class="lkl">'+s.links.map(function(l){return '<a href="'+esc(l[1])+'">'+esc(l[0])+' →</a>'}).join('')+'</div>';});
+ b.innerHTML=h;document.getElementById('lkbox').style.display='flex';}
+document.addEventListener('dblclick',function(e){var td=e.target.closest('main td');if(!td||td.closest('#lkbox'))return;
+ if(e.target.closest('input,select,textarea,button,a'))return;
+ var el=(e.target!==td&&e.target.innerText&&e.target.innerText.trim())?e.target:td,v=el.innerText.trim().split('\n')[0];if(!v)return;
+ if(window.getSelection)window.getSelection().removeAllRanges();
+ fetch('/api/lien-ket?v='+encodeURIComponent(v)).then(function(r){return r.json()}).then(function(d){show(v,d)});});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')document.getElementById('lkbox').style.display='none';});
+document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('main table').forEach(setup);});
 })();
 </script>
 </body></html>

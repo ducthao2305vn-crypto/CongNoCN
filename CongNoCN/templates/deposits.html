@@ -164,7 +164,7 @@ function unPay(no){if(!confirm('Bỏ gạch hóa đơn '+no+'? Tiền trả lạ
 document.addEventListener('keydown',function(e){if(e.key=='Escape'&&$('paybox').style.display=='block'){closePay();}});
 function render(){var tb=document.querySelector('#tbl tbody');tb.innerHTML='';var t=0,by={};
  ROWS.forEach(function(r){var tr=document.createElement('tr');tr.id='r'+r.id;tr.innerHTML=rowHtml(r);if(r._new)tr.className='new';tb.appendChild(tr);t+=r.amount;var k=r.service+' · '+r.bank;by[k]=(by[k]||0)+r.amount;});
- $('tot').textContent=fmt(t);$('cnt').textContent=ROWS.length;if(window.paginate)paginate($('tbl'));
+ $('tot').textContent=fmt(t);$('cnt').textContent=ROWS.length;if(window.resort)resort($('tbl'));if(window.paginate)paginate($('tbl'));
  var sv={};ROWS.forEach(function(r){sv[r.service]=(sv[r.service]||0)+r.amount});
  $('sums').innerHTML=Object.keys(sv).sort().map(function(k){return '<div><b>'+k+'</b>: '+fmt(sv[k])+'</div>'}).join('')+Object.keys(by).sort().map(function(k){return '<div class="muted">'+k+': '+fmt(by[k])+'</div>'}).join('');}
 function setForm(r,keepDate){$('f_id').value=r.id||'';if(!keepDate){$('f_date').value=r.dep_date||$('f_date').value;$('f_time').value=r.dep_time||'';}var u=BR.find(function(x){return x.branches.indexOf(r.branch_code)>=0});$('f_branch').value=u?(u.code+' - '+u.name):(r.branch_code||'');$('f_amount').value=r.amount!=null?r.amount:'';
