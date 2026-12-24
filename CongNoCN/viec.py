@@ -78,6 +78,12 @@ def todo(con, tchk):
     if n:
         add("bad", f"{n} user PAYMENT chưa mapping chi nhánh", "/mapping/PAYMENT", "Mapping")
 
+    import mang
+    st = mang.host_status()
+    if st["err"]:
+        add("bad", f"Máy khác chưa vào được: {st['err']}", "/dung-chung", "Kiểm tra")
+    if mang.on_network_drive():
+        add("bad", "File dữ liệu đang nằm trên ổ mạng: nhiều máy cùng mở có thể làm hỏng file. Hãy chuyển sang Dùng chung nhiều máy", "/dung-chung", "Xem")
     err = (con.execute("SELECT value FROM settings WHERE key='backup_err'").fetchone() or [""])[0]
     if err:
         add("bad", err, "/sao-luu", "Kiểm tra")

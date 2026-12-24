@@ -11,6 +11,7 @@ import traceback
 os.environ.setdefault("NO_BROWSER", "1")
 
 import db  # noqa: E402
+import mang  # noqa: E402
 from app import app  # noqa: E402
 
 
@@ -24,8 +25,10 @@ def free_port():
 
 def main():
     port = free_port()
-    threading.Thread(target=lambda: app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False),
-                     daemon=True).start()
+    threading.Thread(target=mang.make_server("127.0.0.1", port, mang.local_wsgi(app)).serve_forever, daemon=True).start()
+    pc = mang.pc()
+    if pc["mode"] == "host":
+        mang.start_host(app, pc["port"])          # lỗi (cổng bận) hiện ở trang chủ
     url = f"http://127.0.0.1:{port}/"
     try:
         import webview

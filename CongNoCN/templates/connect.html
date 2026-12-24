@@ -1,0 +1,13 @@
+<!doctype html><html lang="{{LANG}}"><head><meta charset="utf-8"><title>CongNoCN</title><style>
+body{font-family:Inter,"Segoe UI",Arial,sans-serif;background:#FAFAFA;color:#181D27;font-size:14px;margin:0;border-top:3px solid #FA4700;min-height:100vh}
+.b{width:380px;margin:12vh auto 0;background:#fff;border:1px solid #E9EAEB;border-radius:12px;padding:26px 28px;box-shadow:0 1px 2px rgba(10,13,18,.05)}
+h2{margin:14px 0 6px;font-size:20px}label{display:flex;flex-direction:column;gap:5px;margin:12px 0;font-weight:500;font-size:13px;color:#414651}
+input{font-size:14px;padding:9px 11px;border:1px solid #D5D7DA;border-radius:8px}input:focus{outline:none;border-color:#FA4700;box-shadow:0 0 0 4px rgba(250,71,0,.12)}
+button{font-size:14px;background:#FA4700;color:#fff;border:1px solid #FA4700;padding:9px 16px;border-radius:8px;font-weight:600;cursor:pointer}
+button.g{background:#fff;color:#414651;border-color:#D5D7DA}.e{background:#FEF3F2;border:1px solid #FECDCA;color:#B42318;border-radius:8px;padding:9px 12px;margin:12px 0}
+.o{color:#067647}.m{color:#717680;font-size:12.5px;line-height:1.5}a{color:#155EEF}</style></head><body><div class="b"><img src="/logo.png" alt="Telemor" height="34">
+<h2>Kết nối máy chủ</h2>
+{% if err %}<div class="e">{{err}} ({{server}})</div><p class="m">Kiểm tra: máy chủ đang bật và đang mở CongNoCN; hai máy cùng mạng; tường lửa Windows trên máy chủ đã cho phép CongNoCN.</p>{% else %}<p class="o">✓ Đang kết nối được {{server}}</p>{% endif %}
+<form method="post"><label>Địa chỉ máy chủ<input name="server" value="{{server}}" required placeholder="192.168.1.10:5080"></label><button>Kết nối</button></form>
+<form method="post" style="margin-top:22px" onsubmit="return confirm('Máy này sẽ quay lại dùng dữ liệu riêng trên máy, không thấy dữ liệu của máy chủ. Tiếp tục?')"><input type="hidden" name="action" value="local"><button class="g">Thôi dùng chung, dùng dữ liệu riêng trên máy này</button></form>
+</div></body></html>

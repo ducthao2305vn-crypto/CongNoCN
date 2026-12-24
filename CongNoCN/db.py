@@ -165,7 +165,7 @@ CREATE TABLE IF NOT EXISTS openings(
 
 
 def connect():
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=30)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
     try:                                  # đang trong 1 thao tác ghi (POST/DELETE): bật nhật ký hoàn tác + khóa sổ

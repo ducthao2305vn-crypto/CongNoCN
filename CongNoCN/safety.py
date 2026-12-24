@@ -44,6 +44,10 @@ def now():
 
 
 def user():
+    """Người đang thao tác: tên đăng nhập (máy khác vào) hoặc tên người dùng Windows của máy chủ."""
+    from flask import g, has_request_context
+    if has_request_context() and g.get("user"):
+        return g.user["name"]
     try:
         return getpass.getuser()
     except Exception:  # noqa: BLE001 - máy không có biến môi trường tên người dùng

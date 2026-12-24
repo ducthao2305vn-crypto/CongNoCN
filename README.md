@@ -6,7 +6,8 @@
 - Windows: cài Python 3.10+, bấm đúp `CongNoCN/run.bat`.
 - Hoặc: `pip install -r CongNoCN/requirements.txt` rồi `python CongNoCN/app.py`, mở http://127.0.0.1:5000
 - Dữ liệu lưu ở `CongNoCN/congnocn.db` (đổi bằng biến môi trường `CONGNO_DB`). Sao lưu = copy file này.
-- Dùng chung trong mạng LAN: `set HOST=0.0.0.0` trước khi chạy.
+- Dùng chung nhiều máy trong mạng nội bộ: Cấu hình → Dùng chung nhiều máy. Một máy bật máy chủ (cổng mặc định 5080), thêm người dùng; máy khác chọn "Kết nối tới máy chủ" hoặc mở trình duyệt vào địa chỉ đó. Không đặt file dữ liệu trên ổ mạng, không mở cổng ra Internet (HTTP không mã hóa).
+- Cấu hình dùng chung và mật khẩu (đã băm) ở `congnocn_mang.json` cạnh file dữ liệu, không nằm trong bản sao lưu.
 
 ## Quy trình hằng ngày
 1. **Nạp doanh thu**: file BCCS (đọc sheet `CT_NV`, đối chiếu tổng với `TH_CN`, `TH_CTY`) và file PAYMENT.

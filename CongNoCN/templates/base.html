@@ -63,6 +63,7 @@ table.noag .ag{display:none}
 tr.pghide{display:none!important}
 #undobar{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;z-index:300;background:var(--g900);color:#fff;border-radius:10px;padding:10px 14px;display:none;gap:14px;align-items:center;box-shadow:0 12px 32px rgba(10,13,18,.3);max-width:80vw}
 #undobar button{background:#fff;color:var(--g900);border:none;padding:5px 12px}#undobar .x{background:none;color:var(--g400);padding:4px;box-shadow:none}
+#newsbar{position:fixed;left:24px;bottom:22px;z-index:240;background:#EFF8FF;border:1px solid #B2DDFF;color:#175CD3;border-radius:10px;padding:10px 14px;display:none;gap:12px;align-items:center;box-shadow:var(--shadow-md);font-weight:600;max-width:42vw}
 #dirtybar{position:fixed;right:24px;bottom:22px;z-index:250;background:var(--warn50);border:1px solid #FEC84B;color:var(--warn);border-radius:10px;padding:10px 14px;display:none;gap:12px;align-items:center;box-shadow:var(--shadow-md);font-weight:600}
 main table th.sortable{cursor:pointer;user-select:none}main table th.sortable:hover{color:var(--brand700)}
 main table th .sar{font-size:10px;color:var(--g400);margin-left:3px}main table th.sorted .sar{color:var(--brand)}
@@ -98,16 +99,19 @@ tr.erp td{background:var(--g50)!important}
 <a href="/sao-ke" class="{{'on' if request.path=='/sao-ke'}}">Sao kê NH</a>
 <a href="/kiem-tra-import" class="{{'on' if request.path=='/kiem-tra-import'}}">🔍 Kiểm tra sai lệch import</a>
 </div></div>
-<div class="dd {{'on' if (request.path in ('/chi-nhanh','/sao-luu','/nhat-ky')) or (request.path=='/erp') or (request.path=='/ngay-le') or (request.path=='/mapping/PAYMENT') or (request.path=='/mapping/BCCS')}}"><span class="ddh" tabindex="0">⚙️ Cấu hình ▾</span><div class="ddm">
+<div class="dd {{'on' if (request.path in ('/chi-nhanh','/sao-luu','/nhat-ky','/dung-chung')) or (request.path=='/erp') or (request.path=='/ngay-le') or (request.path=='/mapping/PAYMENT') or (request.path=='/mapping/BCCS')}}"><span class="ddh" tabindex="0">⚙️ Cấu hình ▾</span><div class="ddm">
 <a href="/chi-nhanh" class="{{'on' if request.path=='/chi-nhanh'}}">Chi nhánh / Số dư đầu</a>
 <a href="/erp" class="{{'on' if request.path=='/erp'}}">Đối tượng ERP</a>
 <a href="/ngay-le" class="{{'on' if request.path=='/ngay-le'}}">Lịch nghỉ / ngày lễ</a>
 <a href="/mapping/PAYMENT" class="{{'on' if request.path=='/mapping/PAYMENT'}}">Mapping Payment</a>
 <a href="/nhat-ky" class="{{'on' if request.path=='/nhat-ky'}}">↩ Nhật ký / Hoàn tác</a>
-<a href="/sao-luu" class="{{'on' if request.path=='/sao-luu'}}">💾 Sao lưu / Khóa sổ</a>
+{% if ADMIN %}<a href="/sao-luu" class="{{'on' if request.path=='/sao-luu'}}">💾 Sao lưu / Khóa sổ</a>
+<a href="/dung-chung" class="{{'on' if request.path=='/dung-chung'}}">🖧 Dùng chung nhiều máy</a>{% endif %}
 <a href="/mapping/BCCS" class="{{'on' if request.path=='/mapping/BCCS'}}">NV BCCS (tham khảo)</a>
 </div></div>
 <span style="margin-left:auto;padding:12px 6px;color:#fff">🌐 <a href="/lang/en" style="display:inline;padding:4px;{{ 'font-weight:bold;text-decoration:underline' if LANG!='vi' }}">EN</a> | <a href="/lang/vi" style="display:inline;padding:4px;{{ 'font-weight:bold;text-decoration:underline' if LANG=='vi' }}">VI</a></span>
+{% if LAN and USER %}<div class="dd"><span class="ddh" tabindex="0">👤 {{USER.name}} ▾</span><div class="ddm" style="left:auto;right:0"><a href="/doi-mat-khau">Đổi mật khẩu</a>{% if PROXIED %}<a href="/ket-noi?edit=1">Đổi máy chủ</a>{% endif %}
+<form method="post" action="/dang-xuat" data-noconfirm style="padding:6px 12px"><button class="btn g">Đăng xuất</button></form></div></div>{% endif %}
 </nav><main>
 {% for c,m in get_flashed_messages(with_categories=true) %}<div class="flash {{c}}">{{m}}</div>{% endfor %}
 {% block body %}{% endblock %}
@@ -206,12 +210,13 @@ document.addEventListener('submit',function(e){var f=e.target;if((f.method||'').
 (function(){var o=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.submit=function(){if((this.method||'').toLowerCase()==='post'&&!this.hasAttribute('data-noconfirm')&&!confirm('Bạn chắc chắn muốn lưu thay đổi này?'))return;return o.call(this);};})();
 </script>
 <div id="undobar"><span id="undot"></span><form method="post" action="/hoan-tac" data-noconfirm><input type="hidden" name="op"><button>↩ Hoàn tác</button></form><button type="button" class="x" onclick="this.parentNode.style.display='none'">✕</button></div>
+<div id="newsbar"><span></span><button type="button" class="btn g" onclick="location.href=location.href.split('#')[0]">Tải lại</button></div>
 <div id="dirtybar"><span><span id="dirtyn"></span> ô chưa lưu</span><button type="button">Lưu ngay</button></div>
 <script>
 /* Thanh "Hoàn tác" sau mỗi thao tác ghi: lấy từ header X-Op (fetch) hoặc từ trang trước (form). */
 (function(){var bar=document.getElementById('undobar'),tm;
 function show(op,t,ms){bar.querySelector('[name=op]').value=op;document.getElementById('undot').textContent=t;bar.style.display='flex';clearTimeout(tm);tm=setTimeout(function(){bar.style.display='none'},ms||15000);}
-var of=window.fetch;window.fetch=function(){return of.apply(this,arguments).then(function(r){var h=r.headers.get('X-Op');if(h){var i=h.indexOf('|'),t=decodeURIComponent(h.slice(i+1));show(h.slice(0,i),t);
+var of=window.fetch;window.fetch=function(){return of.apply(this,arguments).then(function(r){if(r.status==401){location.href='/dang-nhap';}var h=r.headers.get('X-Op');if(h){var i=h.indexOf('|'),t=decodeURIComponent(h.slice(i+1));show(h.slice(0,i),t);
  sessionStorage.setItem('undo',JSON.stringify([h.slice(0,i),t,Date.now()]));}return r;});};
 var U={{UNDO|tojson}};if(U)show(U[0],U[1]);
 else{try{var s=JSON.parse(sessionStorage.getItem('undo')||'null');if(s&&Date.now()-s[2]<3000)show(s[0],s[1]);}catch(e){}}
@@ -222,11 +227,14 @@ function changed(e){if(e.type=='hidden'||!e.name)return false;if(e.tagName=='SEL
  if(e.type=='checkbox'||e.type=='radio')return e.checked!=e.defaultChecked;return e.value!=e.defaultValue;}
 function count(){var n=0;fs.forEach(function(f){Array.prototype.forEach.call(f.elements,function(e){if(changed(e))n++})});return n;}
 function upd(){var n=count();document.getElementById('dirtyn').textContent=n;bar.style.display=n?'flex':'none';}
-fs.forEach(function(f){f.addEventListener('input',upd);f.addEventListener('change',upd);f.addEventListener('submit',function(e){setTimeout(function(){if(!e.defaultPrevented)ok=true;},0);});});
+fs.forEach(function(f){f.addEventListener('input',upd);f.addEventListener('change',upd);f.addEventListener('submit',function(e){var h=f.querySelector('[name=_chg]');if(!h){h=document.createElement('input');h.type='hidden';h.name='_chg';f.appendChild(h);}h.value=Array.prototype.filter.call(f.elements,changed).map(function(x){return x.name}).join('\n');setTimeout(function(){if(!e.defaultPrevented)ok=true;},0);});});
 bar.querySelector('button').onclick=function(){var f=Array.prototype.find.call(fs,function(f){return Array.prototype.some.call(f.elements,changed)});if(f)f.requestSubmit(f.querySelector('button:not([type=button])'));};
 window.addEventListener('beforeunload',function(e){if(!ok&&count()){e.preventDefault();e.returnValue='';}});
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.target||/^#/.test(a.getAttribute('href'))||!count())return;
  if(confirm(count()+' ô chưa lưu. Rời trang và BỎ các thay đổi này?'))ok=true;else{e.preventDefault();e.stopPropagation();}},true);
 window.addEventListener('pageshow',upd);})();
+{% if SHARED %}/* Nhiều máy cùng dùng: 20 giây hỏi 1 lần xem người khác có vừa thay đổi dữ liệu không. */
+(function(){var b=document.getElementById('newsbar'),t=setInterval(function(){if(document.hidden)return;
+fetch('/api/moi?since={{OPV}}').then(function(r){return r.json()}).then(function(j){if(!j.user)return;clearInterval(t);b.querySelector('span').textContent=j.user+': '+j.action;b.style.display='flex';}).catch(function(){});},20000);})();{% endif %}
 </script>
 </body></html>

@@ -1,0 +1,14 @@
+<!doctype html><html lang="{{LANG}}"><head><meta charset="utf-8"><title>CongNoCN</title><style>
+body{font-family:Inter,"Segoe UI",Arial,sans-serif;background:#FAFAFA;color:#181D27;font-size:14px;margin:0;border-top:3px solid #FA4700;min-height:100vh}
+.b{width:380px;margin:12vh auto 0;background:#fff;border:1px solid #E9EAEB;border-radius:12px;padding:26px 28px;box-shadow:0 1px 2px rgba(10,13,18,.05)}
+h2{margin:14px 0 6px;font-size:20px}label{display:flex;flex-direction:column;gap:5px;margin:12px 0;font-weight:500;font-size:13px;color:#414651}
+input{font-size:14px;padding:9px 11px;border:1px solid #D5D7DA;border-radius:8px}input:focus{outline:none;border-color:#FA4700;box-shadow:0 0 0 4px rgba(250,71,0,.12)}
+button{font-size:14px;background:#FA4700;color:#fff;border:1px solid #FA4700;padding:9px 16px;border-radius:8px;font-weight:600;cursor:pointer}
+button.g{background:#fff;color:#414651;border-color:#D5D7DA}.e{background:#FEF3F2;border:1px solid #FECDCA;color:#B42318;border-radius:8px;padding:9px 12px;margin:12px 0}
+.o{color:#067647}.m{color:#717680;font-size:12.5px;line-height:1.5}a{color:#155EEF}</style></head><body><div class="b"><img src="/logo.png" alt="Telemor" height="34">
+<h2>Đăng nhập CongNoCN</h2>
+{% for c,m in get_flashed_messages(with_categories=true) %}<div class="{{'e' if c=='err' else 'o'}}">{{m}}</div>{% endfor %}
+<form method="post"><label>Tên đăng nhập<input name="user" autofocus required autocomplete="username"></label>
+<label>Mật khẩu<input type="password" name="pw" required autocomplete="current-password"></label><button>Đăng nhập</button></form>
+<p class="m">Quên mật khẩu: nhờ quản lý đặt lại ở Cấu hình → Dùng chung nhiều máy.<br><a href="/lang/en">EN</a> | <a href="/lang/vi">VI</a>{% if PROXIED %} · <a href="/ket-noi?edit=1">Đổi máy chủ</a>{% endif %}</p>
+</div></body></html>

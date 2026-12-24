@@ -17,12 +17,14 @@ from flask import Flask, flash, g, session, redirect, render_template, request, 
 import db
 import importers
 import ledger
+import mang
 import safety
 
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 app = Flask(__name__, template_folder=os.path.join(BASE, "templates"))
 app.json.ensure_ascii = False      # để dịch được thông báo JSON
-app.secret_key = os.environ.get("CONGNO_SECRET", "congno-local")
+app.secret_key = os.environ.get("CONGNO_SECRET") or mang.secret()
+app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_NAME="congnocn")
 
 
 def _rm(path):
@@ -58,8 +60,19 @@ def on_error(e):
     return redirect(request.referrer or url_for("home"))
 
 
+def is_lan():
+    """Yêu cầu đến từ máy khác (cổng mạng nội bộ), không phải cửa sổ trên máy chủ."""
+    return bool(request.environ.get("congnocn.lan"))
+
+
+def is_admin():
+    return not is_lan() or (g.get("user") or {}).get("role") == "admin"
+
+
 def lang():
     # lưu trong CSDL (bản desktop đổi cổng mỗi lần mở nên cookie không giữ được); mặc định tiếng Anh
+    if is_lan() and session.get("lang"):           # máy khác vào: mỗi người chọn riêng
+        return session["lang"]
     return "vi" if db.get_setting("lang", "en") == "vi" else "en"
 
 
@@ -74,7 +87,7 @@ def translate_response(resp):
 
 
 # ------------------------------------------------------------------ Nhật ký thao tác / sao lưu tự động
-NO_LOG = {"remind_mark", "undo_op", "backup_view", "audit_view", "upload_detect"}      # không ghi dữ liệu kế toán
+NO_LOG = {"login_view", "logout", "password_view", "net_view", "net_users", "connect_view", "remind_mark", "undo_op", "backup_view", "audit_view", "upload_detect"}      # không ghi dữ liệu kế toán
 ACTIONS = {"api_deposit_save": "Lưu tiền nộp", "api_match_set": "Ghép / bỏ ghép sao kê", "api_deposit_delete": "Xóa khoản nộp",
            "deposits": "Lưu tiền nộp", "deposit_import": "Import tiền nộp từ file", "deposit_delete": "Xóa khoản nộp",
            "upload": "Nạp doanh thu", "upload_run": "Nạp file", "delete_batch": "Xóa lần nạp", "delete_range": "Xóa doanh thu theo khoảng ngày",
@@ -87,14 +100,57 @@ PRE_IMPORT = {"upload", "upload_run", "deposit_import", "import_openings", "unin
 PRE_DELETE = {"api_deposit_delete", "deposit_delete"}
 
 
+def _touched(name):
+    """Ô này có được sửa trên trang không (trang gửi danh sách ô đã sửa trong _chg)."""
+    chg = request.form.get("_chg")
+    return chg is None or name in chg.split("\n")
+
+
 def note_op(text):
     """Mô tả thao tác đang làm để ghi vào nhật ký."""
     g.op_note = text
 
 
+PUBLIC = {"logo", "static", "ping", "login_view", "set_lang"}
+ADMIN_ONLY = {"backup_view", "backup_download", "lock_view", "net_users"}
+GET_WRITES = {"statements", "deposits", "reconcile_view", "api_match_candidates"}      # trang xem nhưng có tự ghép sao kê
+SLOW_READ = {"upload_detect", "audit_view", "login_view", "net_view", "connect_view"}      # POST nhưng không ghi dữ liệu kế toán
+
+
+@app.before_request
+def gate():
+    """Máy khác vào: bắt buộc đăng nhập + kiểm tra quyền. Sau đó xếp hàng thao tác ghi."""
+    if not mang.same_origin(request.environ):
+        return "forbidden", 403
+    if is_lan() and request.endpoint not in PUBLIC:
+        g.user = mang.session_user(session.get("u"), session.get("sv"))
+        api = request.path.startswith("/api/")
+        if not g.user:
+            if api:
+                return {"ok": False, "error": "Phiên đăng nhập đã hết, hãy đăng nhập lại"}, 401
+            return redirect(url_for("login_view"))
+        if request.endpoint in ADMIN_ONLY and not is_admin():
+            flash("Chỉ quản lý được dùng mục này", "err")
+            return redirect(url_for("home"))
+    if (request.method in ("POST", "DELETE") and request.endpoint not in SLOW_READ) or request.endpoint in GET_WRITES:
+        if request.is_json:                  # đọc hết dữ liệu gửi lên trước, máy có mạng chậm không giữ hàng đợi
+            request.get_data()
+        else:
+            request.form  # noqa: B018
+        if not mang.WRITE.acquire(timeout=90):
+            raise RuntimeError("Máy khác đang nạp dữ liệu, hãy thử lại sau ít phút")
+        g.locked = True
+
+
+@app.teardown_request
+def ungate(_e=None):
+    if g.pop("locked", False):
+        mang.WRITE.release()
+
+
 @app.before_request
 def op_start():
-    if request.endpoint in ("logo", "static"):
+    if request.endpoint in PUBLIC | {"connect_view", "news"}:
         return
     safety.daily_backup()
     if request.method not in ("POST", "DELETE") or request.endpoint in NO_LOG or not request.endpoint:
@@ -142,7 +198,11 @@ def logo():
 
 @app.get("/lang/<code>")
 def set_lang(code):
-    db.set_setting("lang", "vi" if code == "vi" else "en")
+    code = "vi" if code == "vi" else "en"
+    if is_lan():
+        session["lang"] = code
+    else:
+        db.set_setting("lang", code)
     return redirect(request.referrer or url_for("home"))
 
 
@@ -163,7 +223,9 @@ def money(v):
 @app.context_processor
 def globals_():
     undo_ = session.pop("undo", None) if request.method == "GET" else None
-    return {"UNDO": undo_, "LANG": lang(), "BANKS": db.BANKS, "SERVICES": db.SERVICES, "AGING": [b[0] for b in ledger.AGING_BUCKETS],
+    shared = is_lan() or mang.host_status()["on"]
+    return {"UNDO": undo_, "LAN": is_lan(), "ADMIN": is_admin(), "USER": g.get("user"), "SHARED": shared,
+            "OPV": _op_ver() if shared else 0, "PROXIED": bool(request.headers.get("X-CongNo-Client")), "LANG": lang(), "BANKS": db.BANKS, "SERVICES": db.SERVICES, "AGING": [b[0] for b in ledger.AGING_BUCKETS],
             "UNMAPPED": db.UNMAPPED}
 
 
@@ -197,7 +259,7 @@ def home():
         comp = ledger.compliance(con, d1, d2)
         tchk, _ = ledger.today_check(con, today())
         import viec
-        todo = viec.todo(con, tchk)
+        todo = [x for x in viec.todo(con, tchk) if is_admin() or x["url"] not in ("/sao-luu", "/dung-chung")]
         charts = {
             "bccs": ledger.daily_series(con, "BCCS", d1, d2),
             "pay": ledger.daily_series(con, "PAYMENT", d1, d2),
@@ -661,7 +723,7 @@ def upload_detect():
     if not files:
         flash("Chưa chọn file", "err")
         return redirect(url_for("upload"))
-    for old in list(UPLOADS)[:-3]:
+    for old in list(UPLOADS)[:-12]:
         for x in UPLOADS.pop(old):
             _rm(x["path"])
     items = []
@@ -771,6 +833,9 @@ def mapping(source):
             else:
                 for k, v in request.form.items():
                     if k.startswith("m__"):
+                        if not _touched(k):          # không sửa ô này: giữ giá trị hiện có (máy khác có thể vừa đổi)
+                            con.execute("UPDATE staff_map SET confirmed=1 WHERE source=? AND staff_code=? AND branch_code<>''", (source, k[3:]))
+                            continue
                         con.execute("UPDATE staff_map SET branch_code=?, confirmed=CASE WHEN ?<>'' THEN 1 ELSE confirmed END "
                                     "WHERE source=? AND staff_code=?", (v or None, v or "", source, k[3:]))
             if source == "BCCS":
@@ -887,7 +952,7 @@ def erp():
                 flash(f"Tự gán được {importers.auto_map_erp(con)} chi nhánh", "ok")
             else:
                 for k, v in request.form.items():
-                    if k.startswith("e__"):
+                    if k.startswith("e__") and _touched(k):
                         con.execute("UPDATE branches SET erp_code=? WHERE code=?", (v or None, k[3:]))
                 flash("Đã lưu mapping ERP", "ok")
             return redirect(url_for("erp"))
@@ -1607,6 +1672,8 @@ def statements():
                 for k, v in request.form.items():
                     if k.startswith("c__"):
                         tid = int(k[3:])
+                        if not (_touched(k) or _touched(f"b__{tid}") or _touched(f"n__{tid}")):
+                            continue
                         unit = request.form.get(f"b__{tid}") or None          # mã ERP
                         note = (request.form.get(f"n__{tid}") or "").strip() or None
                         br = ledger.resolve_unit(con, unit) if unit else None
@@ -1895,7 +1962,11 @@ def journal():
 def undo_op():
     try:
         with db.connect() as con:
-            r = safety.undo(con, int(request.form["op"]))
+            op = int(request.form["op"])
+            own = con.execute("SELECT user FROM oplog WHERE id=?", (op,)).fetchone()
+            if own and not is_admin() and own["user"] != safety.user():
+                raise ValueError(f"Thao tác này của {own['user']}, chỉ người đó hoặc quản lý hoàn tác được")
+            r = safety.undo(con, op)
         flash(f"Đã hoàn tác: {r['action']}", "ok")
     except ValueError as e:
         flash(str(e), "err")
@@ -1975,6 +2046,151 @@ def lock_view():
     return redirect(url_for("backup_view"))
 
 
+# ------------------------------------------------------------------ Dùng chung nhiều máy
+@app.get("/ping")
+def ping():
+    return {"app": mang.APP_ID}
+
+
+@app.route("/dang-nhap", methods=["GET", "POST"])
+def login_view():
+    if not is_lan():
+        return redirect(url_for("home"))
+    if request.method == "POST":
+        try:
+            u, sv = mang.login(request.form.get("user"), request.form.get("pw"), request.remote_addr)
+            keep = session.get("lang")
+            session.clear()
+            session.update({"u": u, "sv": sv}, **({"lang": keep} if keep else {}))
+            return redirect(url_for("home"))
+        except ValueError as e:
+            flash(str(e), "err")
+    return render_template("login.html")
+
+
+@app.post("/dang-xuat")
+def logout():
+    session.clear()
+    return redirect(url_for("home"))
+
+
+@app.route("/doi-mat-khau", methods=["GET", "POST"])
+def password_view():
+    if not is_lan():
+        return redirect(url_for("net_view"))
+    if request.method == "POST":
+        f = request.form
+        try:
+            mang.login(g.user["name"], f.get("old"), request.remote_addr)
+            if f.get("new") != f.get("new2"):
+                raise ValueError("Hai lần nhập mật khẩu mới không giống nhau")
+            mang.save_user(g.user["name"], g.user["role"], f.get("new") or "x")
+            session["sv"] = mang.load()["users"][g.user["name"]]["sv"]
+            flash("Đã đổi mật khẩu", "ok")
+            return redirect(url_for("home"))
+        except ValueError as e:
+            flash(str(e), "err")
+    return render_template("password.html")
+
+
+@app.route("/dung-chung", methods=["GET", "POST"])
+def net_view():
+    """Chọn chế độ của máy này. Chỉ đổi được ngay trên máy đó."""
+    if is_lan():
+        if not is_admin():
+            return redirect(url_for("home"))
+        if request.method == "POST":
+            return "forbidden", 403
+    if request.method == "POST":
+        f = request.form
+        try:
+            if f.get("mode") == "host":
+                port = int(f.get("port") or mang.PORT)
+                if not 1024 <= port <= 65535:
+                    raise ValueError("Cổng phải từ 1024 đến 65535")
+                if not mang.start_host(app, port):
+                    raise ValueError(mang.host_status()["err"])
+                mang.set_pc(mode="host", port=port)
+                flash("Đã bật máy chủ", "ok")
+            elif f.get("mode") == "client":
+                h, p = mang.parse_server(f.get("server"))
+                err = mang.ping(f"{h}:{p}")
+                if err:
+                    raise ValueError(err + f" ({h}:{p})")
+                if mang.host_status()["on"] and f"{h}:{p}" in mang.addresses(mang.pc()["port"]) + [f"127.0.0.1:{p}", f"localhost:{p}"]:
+                    raise ValueError("Đây là địa chỉ của chính máy này")
+                mang.stop_host()
+                mang.set_pc(mode="client", server=f"{h}:{p}")
+                return redirect(url_for("home"))
+            else:
+                mang.stop_host()
+                mang.set_pc(mode="local")
+                flash("Máy này không còn dùng chung", "ok")
+        except ValueError as e:
+            flash(str(e), "err")
+        return redirect(url_for("net_view"))
+    p = mang.pc()
+    with db.connect() as con:
+        n_dep = con.execute("SELECT COUNT(*) FROM deposits").fetchone()[0]
+    return render_template("net.html", pc=p, st=mang.host_status(), addrs=mang.addresses(p["port"]), users=mang.users(),
+                           ROLES=mang.ROLES, n_dep=n_dep, netdrive=mang.on_network_drive())
+
+
+@app.post("/dung-chung/nguoi-dung")
+def net_users():
+    f = request.form
+    try:
+        if f.get("action") == "del":
+            mang.delete_user(f.get("name"))
+            flash(f"Đã xóa người dùng {f.get('name')}", "ok")
+        else:
+            flash(f"Đã lưu người dùng {mang.save_user(f.get('name'), f.get('role'), f.get('pw'))}", "ok")
+    except ValueError as e:
+        flash(str(e), "err")
+    return redirect(url_for("net_view"))
+
+
+@app.route("/ket-noi", methods=["GET", "POST"])
+def connect_view():
+    """Trang riêng của máy trạm: không vào được máy chủ / đổi địa chỉ / thôi làm máy trạm."""
+    p = mang.pc()
+    if is_lan() or p["mode"] != "client":
+        return redirect("/")
+    err = ""
+    if request.method == "POST":
+        if request.form.get("action") == "local":
+            mang.set_pc(mode="local")
+            return redirect("/")
+        try:
+            h, port = mang.parse_server(request.form.get("server"))
+            p["server"] = f"{h}:{port}"
+            err = mang.ping(p["server"])
+            if not err:
+                mang.set_pc(server=p["server"])
+                return redirect("/")
+        except ValueError as e:
+            err = str(e)
+    else:
+        err = mang.ping(p["server"])
+        if not err and not request.args.get("edit"):
+            return redirect("/")
+    return render_template("connect.html", server=p["server"], err=err)
+
+
+def _op_ver():
+    with db.connect() as con:
+        return con.execute("SELECT COALESCE(MAX(id),0) FROM oplog WHERE n>0").fetchone()[0]
+
+
+@app.get("/api/moi")
+def news():
+    """Có thao tác nào của người khác từ lúc mở trang không."""
+    since = request.args.get("since", 0, int)
+    with db.connect() as con:
+        r = con.execute("SELECT user, action FROM oplog WHERE id>? AND n>0 AND user<>? ORDER BY id DESC LIMIT 1", (since, safety.user())).fetchone()
+    return {"user": r["user"], "action": r["action"]} if r else {}
+
+
 def xlsx(fname, title, head, data):
     import openpyxl
     from openpyxl.styles import Font
@@ -2014,4 +2230,6 @@ if __name__ == "__main__":
         threading.Timer(1.5, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
     print(f"CongNoCN dang chay: http://127.0.0.1:{port}  (dong cua so nay de tat)")
     print(f"Du lieu: {db.DB_PATH}")
-    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=port, debug=False)
+    if mang.pc()["mode"] == "host":
+        mang.start_host(app, mang.pc()["port"])
+    mang.make_server("127.0.0.1", port, mang.local_wsgi(app)).serve_forever()
