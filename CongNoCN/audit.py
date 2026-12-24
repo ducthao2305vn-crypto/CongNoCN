@@ -62,7 +62,7 @@ def _days(d1, d2):
 
 
 # ------------------------------------------------------------------ PAYMENT
-FIELDS = [("pay_date", "Ngày gạch nợ"), ("contract", "Tài khoản"), ("staff_code", "Nhân viên"), ("amount", "Số tiền")]
+FIELDS = [("pay_date", "Ngày gạch nợ"), ("subscriber", "Tài khoản"), ("contract", "Hợp đồng"), ("staff_code", "Nhân viên"), ("amount", "Số tiền")]
 
 
 def _pkey(i):
@@ -86,7 +86,7 @@ def payment(con, path):
         f, d = (fa[0] if fa else None), (da[0] if da else None)
         fs, ds = sum(x["amount"] for x in fa), sum(x["amount"] for x in da)
         base = f or d
-        rec = {"invoice_no": base["invoice_no"], "contract": base["contract"], "customer": base["customer"],
+        rec = {"invoice_no": base["invoice_no"], "account": base["subscriber"] or base["contract"], "contract": base["contract"], "customer": base["customer"],
                "pay_date": base["pay_date"], "staff_code": base["staff_code"], "service": base["service"],
                "file": fs, "db": ds, "diff": _d(fs, ds), "note": ""}
         if not da:
@@ -107,17 +107,17 @@ def payment(con, path):
         inv.append(rec)
     acc = defaultdict(lambda: {"file": 0.0, "db": 0.0, "n_file": 0, "n_db": 0, "customer": ""})
     for i in p["items"]:
-        a = acc[i["contract"]]
+        a = acc[i["subscriber"] or i["contract"]]
         a["file"] += i["amount"]
         a["n_file"] += 1
         a["customer"] = a["customer"] or i["customer"]
     for ls in dmap.values():
         for r in ls:
-            a = acc[r["contract"]]
+            a = acc[r["subscriber"] or r["contract"]]
             a["db"] += r["amount"]
             a["n_db"] += 1
             a["customer"] = a["customer"] or (r["customer"] or "")
-    accs = sorted(({"contract": c, **v, "diff": _d(v["file"], v["db"])} for c, v in acc.items()
+    accs = sorted(({"account": c, **v, "diff": _d(v["file"], v["db"])} for c, v in acc.items()
                    if abs(v["file"] - v["db"]) > EPS or v["n_file"] != v["n_db"]), key=lambda x: -abs(x["diff"]))
     db_total = sum(x["amount"] for ls in dmap.values() for x in ls)
     inv.sort(key=lambda x: ({"MISS_FILE": 0, "MISS_DB": 1, "DIFF": 2}[x["kind"]], x["pay_date"]))
@@ -181,11 +181,11 @@ def xlsx_rows(r):
                         [[b["code"], b["file"], b["db"], b["diff"]] for b in r["branches"]]))
         out.append(("Ngay chua import", ["Ngày"], [[d] for d in r["missing_days"]]))
     elif r["kind"] == "PAYMENT":
-        out.append(("Hoa don", ["Số HĐ", "Tài khoản", "Khách hàng", "Ngày gạch nợ", "NV", "DV", "Loại lệch", "Theo file", "Trong app", "Chênh lệch", "Chi tiết"],
-                    [[i["invoice_no"], i["contract"], i["customer"], i["pay_date"], i["staff_code"], i["service"], KIND_VI[i["kind"]],
+        out.append(("Hoa don", ["Số HĐ", "Tài khoản", "Hợp đồng", "Khách hàng", "Ngày gạch nợ", "NV", "DV", "Loại lệch", "Theo file", "Trong app", "Chênh lệch", "Chi tiết"],
+                    [[i["invoice_no"], i["account"], i["contract"], i["customer"], i["pay_date"], i["staff_code"], i["service"], KIND_VI[i["kind"]],
                       i["file"], i["db"], i["diff"], i["note"]] for i in r["invoices"]]))
         out.append(("Tai khoan", ["Tài khoản", "Khách hàng", "Số HĐ file", "Số HĐ app", "Theo file", "Trong app", "Chênh lệch"],
-                    [[a["contract"], a["customer"], a["n_file"], a["n_db"], a["file"], a["db"], a["diff"]] for a in r["accounts"]]))
+                    [[a["account"], a["customer"], a["n_file"], a["n_db"], a["file"], a["db"], a["diff"]] for a in r["accounts"]]))
     else:
         out.append(("Theo ngay", ["Ngày", "Số GD file", "Số GD app", "Tiền vào file", "Tiền vào app", "Lệch tiền vào", "Tiền ra file", "Tiền ra app", "Lệch tiền ra"],
                     [[d["date"], d["fn"], d["dn"], d["fc"], d["dc"], d["diff_c"], d["fd"], d["dd"], d["diff_d"]] for d in r["days"]]))

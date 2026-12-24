@@ -260,6 +260,33 @@ def payment_alloc(con, branch, asof):
                  "unallocated": max(free, 0.0) + max(reserved_left, 0.0), "reserved_left": max(reserved_left, 0.0)}
 
 
+def pay_over(con):
+    """Tiền đã gạch vào hóa đơn không còn tồn tại (bị hủy: GONE) hoặc nhiều hơn giá trị HĐ (bị giảm tiền: LESS).
+    Mỗi dòng = 1 cặp hóa đơn – khoản nộp, `excess` = phần tiền cần trả lại khoản nộp."""
+    rows = [dict(r) for r in con.execute(
+        "SELECT m.invoice_no, m.deposit_id, m.amount, r.amount inv, r.id rid, r.pay_date, r.subscriber, r.customer, "
+        "g.pay_date g_date, g.subscriber g_sub, g.customer g_cus, d.dep_date, d.branch_code, d.bank, d.amount dep_amount, d.note "
+        "FROM pay_match m JOIN deposits d ON d.id=m.deposit_id LEFT JOIN payment_rev r ON r.invoice_no=m.invoice_no "
+        "LEFT JOIN pay_gone g ON g.invoice_no=m.invoice_no ORDER BY m.invoice_no, d.dep_date DESC, d.id DESC")]
+    tot = {}
+    for r in rows:
+        tot[r["invoice_no"]] = tot.get(r["invoice_no"], 0) + r["amount"]
+    out, over = [], {}
+    for r in rows:
+        k = r["invoice_no"]
+        if r["rid"] is None:
+            r.update(kind="GONE", excess=r["amount"], pay_date=r["g_date"], subscriber=r["g_sub"], customer=r["g_cus"])
+        else:                                          # trả lại từ khoản nộp mới nhất trước
+            left = over.setdefault(k, tot[k] - max(r["inv"], 0))
+            if left <= 0.005:
+                continue
+            x = round(min(left, r["amount"]), 2)
+            over[k] = left - x
+            r.update(kind="LESS", excess=x)
+        out.append(r)
+    return out
+
+
 def payment_outstanding(con, branch, asof, include_paid=False):
     """Hóa đơn cước còn chờ khách chuyển khoản của 1 chi nhánh."""
     inv, _ = payment_alloc(con, branch, asof)

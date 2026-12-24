@@ -23,7 +23,7 @@
 {% if pager.pages>1 %}{% set c=pager.pg %}<a class="btn g" href="{{pager.url(1)}}">«</a><a class="btn g" href="{{pager.url([c-1,1]|max)}}">‹</a>
 {% for p in range([c-3,1]|max, [c+3,pager.pages]|min+1) %}<a class="btn {{'' if p==c else 'g'}}" href="{{pager.url(p)}}">{{p}}</a>{% endfor %}
 <a class="btn g" href="{{pager.url([c+1,pager.pages]|min)}}">›</a><a class="btn g" href="{{pager.url(pager.pages)}}">»</a>{% endif %}</div>{% endif %}{% endmacro %}
-{{pnav()}}<form method="post"><input type="hidden" name="action" value="cls">
+{{pnav()}}<form method="post" data-dirty><input type="hidden" name="action" value="cls">
 <table class="nopg"><tr><th>Ngày</th><th>NH</th><th>TK</th><th>Diễn giải</th><th class="n">Tiền vào</th><th class="n">Tiền ra</th><th>Phân loại</th><th>Đơn vị nộp – mã ERP (tùy chọn)</th><th>Ghi chú</th></tr>
 {% for t in txs %}<tr style="{{'background:#fff4e5' if t.cls=='CHO'}}"><td>{{t.tx_date}}</td><td>{{t.bank}}</td><td>{{t.account_no}} <span class="muted">{{t.purpose}}</span></td><td style="max-width:420px">{{t.description}} <span class="muted">{{t.ref}}</span>{% if t.m_dep %}<br><span class="ok">✓ Đã ghép khoản nộp {{t.m_date}} · {{t.m_br}} · {{t.m_svc}}</span>{% endif %}</td>
 <td class="n">{{t.credit|m}}</td><td class="n">{{t.debit|m}}</td>

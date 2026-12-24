@@ -33,10 +33,10 @@
 {% if res.kind=='PAYMENT' %}
 {% if res.accounts %}<div class="card"><h3>Lệch theo tài khoản ({{res.accounts|length}})</h3>
 <table><tr><th>Tài khoản</th><th>Khách hàng</th><th class="n">Số HĐ file</th><th class="n">Số HĐ app</th><th class="n">Theo file</th><th class="n">Trong app</th><th class="n">Chênh lệch</th></tr>
-{% for a in res.accounts %}<tr><td>{{a.contract}}</td><td>{{a.customer}}</td><td class="n">{{a.n_file}}</td><td class="n">{{a.n_db}}</td><td class="n">{{a.file|m}}</td><td class="n">{{a.db|m}}</td><td class="n bad"><b>{{a.diff|m}}</b></td></tr>{% endfor %}</table></div>{% endif %}
+{% for a in res.accounts %}<tr><td>{{a.account}}</td><td>{{a.customer}}</td><td class="n">{{a.n_file}}</td><td class="n">{{a.n_db}}</td><td class="n">{{a.file|m}}</td><td class="n">{{a.db|m}}</td><td class="n bad"><b>{{a.diff|m}}</b></td></tr>{% endfor %}</table></div>{% endif %}
 {% if res.invoices %}<div class="card"><h3>Lệch theo hóa đơn ({{res.invoices|length}})</h3>
-<table><tr><th>Số HĐ</th><th>Tài khoản</th><th>Khách hàng</th><th>Ngày gạch nợ</th><th>NV</th><th>Loại lệch</th><th class="n">Theo file</th><th class="n">Trong app</th><th class="n">Chênh lệch</th><th>Chi tiết</th></tr>
-{% for i in res.invoices %}<tr><td>{{i.invoice_no}}</td><td>{{i.contract}}</td><td>{{i.customer}}</td><td>{{i.pay_date}}</td><td>{{i.staff_code}}</td><td>{{KIND[i.kind]}}</td><td class="n">{{i.file|m}}</td><td class="n">{{i.db|m}}</td><td class="n bad">{{i.diff|m}}</td><td class="muted" style="font-size:12px">{{i.note}}</td></tr>{% endfor %}</table></div>{% endif %}
+<table><tr><th>Số HĐ</th><th>Tài khoản</th><th>Hợp đồng</th><th>Khách hàng</th><th>Ngày gạch nợ</th><th>NV</th><th>Loại lệch</th><th class="n">Theo file</th><th class="n">Trong app</th><th class="n">Chênh lệch</th><th>Chi tiết</th></tr>
+{% for i in res.invoices %}<tr><td>{{i.invoice_no}}</td><td>{{i.account}}</td><td>{{i.contract}}</td><td>{{i.customer}}</td><td>{{i.pay_date}}</td><td>{{i.staff_code}}</td><td>{{KIND[i.kind]}}</td><td class="n">{{i.file|m}}</td><td class="n">{{i.db|m}}</td><td class="n bad">{{i.diff|m}}</td><td class="muted" style="font-size:12px">{{i.note}}</td></tr>{% endfor %}</table></div>{% endif %}
 {% endif %}
 
 {% if res.kind=='SAOKE' %}

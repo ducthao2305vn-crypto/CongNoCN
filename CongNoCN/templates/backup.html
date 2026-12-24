@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block body %}
+<h2>Sao lưu / Khóa sổ</h2>
+{% if err %}<div class="flash err">{{err}}</div>{% endif %}
+<div class="card"><h3 style="margin-top:0">Sao lưu</h3>
+<p class="muted">App tự sao lưu mỗi ngày 1 bản, và trước mỗi lần nạp file hoặc xóa dữ liệu. Giữ 30 bản ngày và 40 bản trước khi nạp/xóa.</p>
+<p>File dữ liệu: <b>{{db_path}}</b><br>Thư mục sao lưu: <b>{{dir1}}</b></p>
+<form method="post" class="inline" data-noconfirm><input type="hidden" name="action" value="now"><button>Sao lưu ngay</button></form>
+<form method="post" class="inline" style="margin-top:12px"><input type="hidden" name="action" value="dir2">
+<label>Thư mục sao lưu thứ hai (USB, OneDrive, ổ mạng)<input name="dir2" value="{{dir2}}" style="width:420px" placeholder="VD: D:\SaoLuu hoặc C:\Users\...\OneDrive\CongNoCN"></label><button>Lưu thư mục</button></form>
+{% if not dir2 %}<p class="bad">Bản sao lưu đang nằm cùng máy với dữ liệu: hỏng ổ đĩa là mất cả hai. Nên chọn thêm 1 thư mục ở nơi khác.</p>{% endif %}</div>
+<div class="card"><h3 style="margin-top:0">Khóa sổ</h3>
+<p>{% if lk %}<span class="ok">🔒 Đã khóa sổ đến {{lk}}</span>{% else %}Chưa khóa kỳ nào.{% endif %}</p>
+<p class="muted">Kỳ đã khóa: không thêm, sửa, xóa hay nạp đè được doanh thu, tiền nộp, số dư đầu kỳ và giao dịch sao kê. File Payment lũy kế vẫn nạp được, phần thuộc kỳ khóa sẽ bỏ qua. Vẫn gạch hóa đơn và ghép sao kê được. Lưu ý: đổi mapping nhân viên Payment vẫn làm thay đổi số theo chi nhánh của kỳ đã khóa.</p>
+<form method="post" action="/khoa-so" class="inline"><label>Khóa đến hết tháng<input type="month" name="month" value="{{prev}}" max="{{prev}}" required></label><button>Khóa sổ</button></form>
+{% if lk %}<form method="post" action="/khoa-so" style="margin-top:10px"><input type="hidden" name="action" value="unlock"><button class="del" style="padding:7px 12px">Mở khóa sổ</button></form>{% endif %}</div>
+<h3>Các bản sao lưu</h3>
+<form method="post" enctype="multipart/form-data" class="inline card" onsubmit="return confirm('KHÔI PHỤC sẽ thay TOÀN BỘ dữ liệu hiện tại bằng file này. Tiếp tục?')"><input type="hidden" name="action" value="restore_file">
+<label>Khôi phục từ file (.zip hoặc .db)<input type="file" name="file" accept=".zip,.db" required></label><button class="del" style="padding:7px 12px">Khôi phục từ file</button></form>
+<table><tr><th>Lúc</th><th>Loại sao lưu</th><th class="n">Dung lượng (KB)</th><th></th></tr>
+{% for b in rows %}<tr><td>{{b.ts}}</td><td>{{ {'ngay':'Tự động hàng ngày','truoc':'Trước khi nạp / xóa','tay':'Bấm tay'}[b.kind] }}</td><td class="n">{{ '{:,.0f}'.format(b.size/1024) }}</td>
+<td style="display:flex;gap:8px"><a class="btn g" href="/sao-luu/tai/{{b.name}}">Tải về</a><form method="post" onsubmit="return confirm('KHÔI PHỤC dữ liệu lúc {{b.ts}}? Mọi thay đổi sau đó sẽ mất.')"><input type="hidden" name="action" value="restore"><input type="hidden" name="name" value="{{b.name}}"><button class="del" style="padding:7px 12px">Khôi phục</button></form></td></tr>{% endfor %}</table>
+{% endblock %}

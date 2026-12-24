@@ -1,18 +1,36 @@
 {% extends "base.html" %}{% block body %}
-<h2>Nạp doanh thu từ hệ thống</h2>
-<div class="card"><form method="post" enctype="multipart/form-data" class="inline">
+<h2>Nạp file từ hệ thống</h2>
+{% if files %}<div class="card"><h3 style="margin-top:0">Kiểm tra trước khi nạp ({{files|length}} file) <span class="muted">— chưa ghi gì vào dữ liệu</span></h3>
+<form method="post" action="/nap-doanh-thu/nap-tat-ca"><input type="hidden" name="token" value="{{token}}">
+<table class="nopg nosort"><tr><th>File</th><th>Loại file</th><th>Kỳ</th><th class="n">Dòng</th><th class="n">Tổng tiền</th><th>Lưu ý</th></tr>
+{% for f in files %}{% set bad = 'LỖI' in (f.warn|join(' ')) or 'phải nạp từng ngày' in (f.warn|join(' ')) %}<tr><td>{{f.name}}</td><td><select name="k_{{loop.index0}}" required><option value="" {{'selected' if not f.kind}}>-- chọn loại --</option>{% for k,v in KINDS.items() %}<option value="{{k}}" {{'selected' if k==f.kind and not bad}}>{{v}}</option>{% endfor %}<option value="SKIP" {{'selected' if bad}}>Không nạp file này</option></select></td>
+<td>{{f.d1}}{% if f.d2!=f.d1 %} → {{f.d2}}{% endif %}</td><td class="n">{{f.n if f.n is not none}}</td><td class="n">{{f.total|m}}</td>
+<td>{% for w in f.warn %}<div class="{{'bad' if ('LỖI' in w or 'CẢNH BÁO' in w or 'phải nạp từng ngày' in w or 'chọn loại' in w) else 'muted'}}">{{w}}</div>{% endfor %}</td></tr>{% endfor %}</table>
+<button>Nạp các file này</button> <a class="btn g" href="/nap-doanh-thu">Bỏ, chọn lại</a></form></div>
+{% else %}<div class="card"><form method="post" action="/nap-doanh-thu/nhan-dien" enctype="multipart/form-data" data-noconfirm id="dropf">
+<label id="drop" style="display:block;border:2px dashed var(--g300);border-radius:12px;padding:30px;text-align:center;cursor:pointer;background:var(--g25)">
+<b style="font-size:16px">Kéo thả mọi file vào đây, hoặc bấm để chọn</b><br><span class="muted">BCCS, Payment, sao kê ngân hàng, doanh thu chưa lập HĐ — chọn được nhiều file cùng lúc. App tự nhận loại và cho xem trước khi nạp.</span>
+<input type="file" name="file" id="dropi" multiple accept=".xls,.xlsx,.csv,.txt" style="display:none"></label></form></div>
+<script>(function(){var d=document.getElementById('drop'),i=document.getElementById('dropi'),f=document.getElementById('dropf');
+function go(){if(i.files.length){d.querySelector('b').textContent='Đang đọc '+i.files.length+' file…';f.submit();}}
+i.addEventListener('change',go);
+['dragenter','dragover'].forEach(function(e){d.addEventListener(e,function(x){x.preventDefault();d.style.borderColor='var(--brand)'})});
+d.addEventListener('dragleave',function(){d.style.borderColor=''});
+d.addEventListener('drop',function(x){x.preventDefault();i.files=x.dataTransfer.files;go();});
+['dragover','drop'].forEach(function(e){window.addEventListener(e,function(x){x.preventDefault()})});})();</script>{% endif %}
+<details class="card"><summary><b>Nạp thủ công (tự chọn loại, ngày doanh thu)</b></summary><form method="post" enctype="multipart/form-data" class="inline" style="margin-top:10px">
 <label>Loại file<select name="kind" onchange="document.getElementById('rd').style.display=this.value=='BCCS'?'':'none'"><option value="BCCS">BCCS</option><option value="PAYMENT">PAYMENT (gạch nợ cước)</option></select></label>
 <label>File (.xls/.xlsx)<input type="file" name="file" accept=".xls,.xlsx" multiple required><span class="muted">chọn được nhiều file (giữ Ctrl/Shift)</span></label>
 <label id="rd">Ngày doanh thu BCCS<input type="date" name="rev_date"><span class="muted">bỏ trống: lấy ngày trong file (bắt buộc khi nạp nhiều file)</span></label>
 <button>Nạp</button></form>
-<p class="muted">BCCS: ghi đè doanh thu của ngày đã chọn. PAYMENT: ghi đè toàn bộ gạch nợ trong khoảng ngày của file (From date → To date), nên xuất lại file lũy kế cũng không bị trùng.</p></div>
-{% if results %}<div class="card"><h3>Kết quả nạp {{kind}} ({{results|length}} file)</h3>
-<table><tr><th>File</th><th>Kết quả</th><th>Ngày</th><th>Nguồn chi nhánh</th><th class="n">Tổng tiền</th><th>Kiểm tra</th></tr>
-{% for r in results %}<tr><td>{{r.file}}</td><td class="{{'ok' if r.ok else 'bad'}}">{{'Thành công' if r.ok else 'LỖI'}}</td><td>{{r.date}}</td><td>{{r.src}}</td><td class="n">{{r.total|m}}</td>
+<p class="muted">BCCS: ghi đè doanh thu của ngày đã chọn. PAYMENT: ghi đè toàn bộ gạch nợ trong khoảng ngày của file (From date → To date), nên xuất lại file lũy kế cũng không bị trùng.</p></details>
+{% if results %}<div class="card"><h3>Kết quả nạp ({{results|length}} file)</h3>
+<table><tr><th>File</th><th>Loại</th><th>Kết quả</th><th>Ngày</th><th>Nguồn / tài khoản</th><th class="n">Tổng tiền</th><th>Kiểm tra</th></tr>
+{% for r in results %}<tr><td>{{r.file}}</td><td>{{KINDS.get(r.kind,r.kind)}}</td><td class="{{'ok' if r.ok else 'bad'}}">{{'Thành công' if r.ok else 'LỖI'}}</td><td>{{r.date}}</td><td>{{r.src}}</td><td class="n">{{r.total|m}}</td>
 <td>{% for c in r.checks %}<div class="{{'ok' if 'KHỚP' in c else ('bad' if ('LỖI' in c or 'LỆCH' in c or 'CẢNH BÁO' in c) else 'muted')}}">{{c}}</div>{% endfor %}</td></tr>{% endfor %}</table>
-<a class="btn" href="/mapping/{{kind}}">Kiểm tra mapping nhân viên</a></div>{% endif %}
+{% for k in ('BCCS','PAYMENT') if results|selectattr('kind','equalto',k)|selectattr('ok')|list %}<a class="btn" href="/mapping/{{k}}">Kiểm tra mapping nhân viên {{k}}</a> {% endfor %}</div>{% endif %}
 <h3>Xóa dữ liệu đã nạp</h3>
-<div class="card"><form method="post" action="/nap-doanh-thu/xoa-khoang" class="inline" onsubmit="return confirm('Xóa toàn bộ doanh thu '+this.kind.value+' từ '+this.d1.value+' đến '+this.d2.value+'? Không hoàn tác được.')">
+<div class="card"><form method="post" action="/nap-doanh-thu/xoa-khoang" class="inline" onsubmit="return confirm('Xóa toàn bộ doanh thu '+this.kind.value+' từ '+this.d1.value+' đến '+this.d2.value+'?')">
 <label>Loại<select name="kind"><option value="BCCS">BCCS</option><option value="PAYMENT">PAYMENT</option><option value="ALL">Cả hai</option></select></label>
 <label>Từ ngày<input type="date" name="d1" required></label><label>Đến ngày<input type="date" name="d2" required></label>
 <button class="del" style="padding:7px 12px">Xóa theo khoảng ngày</button></form>

@@ -8,14 +8,16 @@ import threading
 import webbrowser
 import io
 import os
+import re
 import tempfile
 from datetime import date, datetime, timedelta
 
-from flask import Flask, flash, redirect, render_template, request, send_file, url_for, Response
+from flask import Flask, flash, g, session, redirect, render_template, request, send_file, url_for, Response
 
 import db
 import importers
 import ledger
+import safety
 
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 app = Flask(__name__, template_folder=os.path.join(BASE, "templates"))
@@ -36,7 +38,13 @@ def on_error(e):
     from werkzeug.exceptions import HTTPException
     if isinstance(e, HTTPException):
         return e
+    import sqlite3
     import traceback
+    if isinstance(e, sqlite3.IntegrityError) and "đã khóa sổ" in str(e):       # không phải lỗi phần mềm
+        if request.path.startswith("/api/"):
+            return {"ok": False, "error": str(e), "results": [{"ok": False, "error": str(e), "row": None}]}, 200
+        flash(str(e), "err")
+        return redirect(request.referrer or url_for("home"))
     traceback.print_exc()
     try:
         log = os.path.join(os.path.dirname(db.DB_PATH), "congnocn_error.log")
@@ -45,7 +53,7 @@ def on_error(e):
     except OSError:
         pass
     if request.path.startswith("/api/"):
-        return {"results": [{"ok": False, "error": f"Lỗi: {e}", "row": None}]}, 200
+        return {"ok": False, "error": f"Lỗi: {e}", "results": [{"ok": False, "error": f"Lỗi: {e}", "row": None}]}, 200
     flash(f"Lỗi: {e} (chi tiết ghi trong congnocn_error.log)", "err")
     return redirect(request.referrer or url_for("home"))
 
@@ -62,6 +70,68 @@ def translate_response(resp):
             (resp.mimetype in ("text/html", "application/json")):
         import i18n
         resp.set_data(i18n.tr(resp.get_data(as_text=True)))
+    return resp
+
+
+# ------------------------------------------------------------------ Nhật ký thao tác / sao lưu tự động
+NO_LOG = {"remind_mark", "undo_op", "backup_view", "audit_view", "upload_detect"}      # không ghi dữ liệu kế toán
+ACTIONS = {"api_deposit_save": "Lưu tiền nộp", "api_match_set": "Ghép / bỏ ghép sao kê", "api_deposit_delete": "Xóa khoản nộp",
+           "deposits": "Lưu tiền nộp", "deposit_import": "Import tiền nộp từ file", "deposit_delete": "Xóa khoản nộp",
+           "upload": "Nạp doanh thu", "upload_run": "Nạp file", "delete_batch": "Xóa lần nạp", "delete_range": "Xóa doanh thu theo khoảng ngày",
+           "mapping": "Sửa mapping nhân viên", "branches": "Sửa chi nhánh / số dư đầu", "erp": "Sửa mapping ERP",
+           "import_openings": "Nạp số dư đầu kỳ", "api_pay_dep_alloc": "Gạch hóa đơn", "api_pay_dep_note": "Ghi chú khoản nộp",
+           "api_pay_dep_unalloc": "Bỏ gạch hóa đơn", "payment_mark": "Ghi nhận chuyển khoản", "payment_unmark": "Bỏ ghi nhận chuyển khoản",
+           "holidays_view": "Sửa lịch nghỉ / mốc giờ", "statements": "Sửa sao kê ngân hàng", "uninv_view": "Nạp file chưa lập HĐ",
+           "pay_over_release": "Trả tiền từ hóa đơn hủy", "lock_view": "Khóa / mở sổ"}
+PRE_IMPORT = {"upload", "upload_run", "deposit_import", "import_openings", "uninv_view", "delete_batch", "delete_range"}
+PRE_DELETE = {"api_deposit_delete", "deposit_delete"}
+
+
+def note_op(text):
+    """Mô tả thao tác đang làm để ghi vào nhật ký."""
+    g.op_note = text
+
+
+@app.before_request
+def op_start():
+    if request.endpoint in ("logo", "static"):
+        return
+    safety.daily_backup()
+    if request.method not in ("POST", "DELETE") or request.endpoint in NO_LOG or not request.endpoint:
+        return
+    act = request.form.get("action", "") if request.form else ""
+    big = request.endpoint in PRE_IMPORT or (request.endpoint == "statements" and act == "upload") or act.startswith("del_opening")
+    small = request.endpoint in PRE_DELETE          # xóa lẻ: 1 bản / 10 phút là đủ (đã có hoàn tác)
+    if small:
+        last = max((b["ts"] for b in safety.list_backups()), default="")
+        small = last < (datetime.now() - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
+    if big or small:
+        try:
+            safety.backup("truoc")
+        except Exception as e:  # noqa: BLE001 - sao lưu lỗi không chặn công việc, báo ở trang chủ
+            db.set_setting("backup_err", f"Sao lưu trước khi import/xóa bị lỗi: {e}")
+    with db.connect() as con:
+        op = safety.begin_op(con, ACTIONS.get(request.endpoint, request.endpoint))
+    g.op = op
+
+
+@app.after_request
+def op_finish(resp):
+    op = g.pop("op", None)
+    if op:
+        with db.connect() as con:
+            n = safety.end_op(con, op, g.get("op_note"))
+            row = con.execute("SELECT action FROM oplog WHERE id=?", (op,)).fetchone()
+        if n:
+            text = row["action"]
+            if lang() == "en":
+                import i18n
+                text = i18n.tr(text)
+            if 300 <= resp.status_code < 400:
+                session["undo"] = [op, text]           # hiện nút Hoàn tác ở trang kế tiếp
+            else:
+                from urllib.parse import quote
+                resp.headers["X-Op"] = f"{op}|{quote(text)}"
     return resp
 
 
@@ -92,7 +162,8 @@ def money(v):
 
 @app.context_processor
 def globals_():
-    return {"LANG": lang(), "BANKS": db.BANKS, "SERVICES": db.SERVICES, "AGING": [b[0] for b in ledger.AGING_BUCKETS],
+    undo_ = session.pop("undo", None) if request.method == "GET" else None
+    return {"UNDO": undo_, "LANG": lang(), "BANKS": db.BANKS, "SERVICES": db.SERVICES, "AGING": [b[0] for b in ledger.AGING_BUCKETS],
             "UNMAPPED": db.UNMAPPED}
 
 
@@ -121,13 +192,12 @@ def home():
         pay = ledger.summary(con, "PAYMENT", d1, d2)
         for rows, _ in (bccs, pay):        # mã ERP làm mã chính: sắp xếp theo ERP
             rows.sort(key=lambda r: (not r.get("erp"), r.get("erp") or "", r["branch"]))
-        new_staff = con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE confirmed=0 GROUP BY source").fetchall()
-        unmapped = con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE (branch_code IS NULL OR branch_code='') AND source='PAYMENT' "
-                               "GROUP BY source").fetchall()
         batches = con.execute("SELECT * FROM import_batches ORDER BY id DESC LIMIT 5").fetchall()
         tree, grand = ledger.erp_tree(con, db.SERVICES, d1, d2)
         comp = ledger.compliance(con, d1, d2)
         tchk, _ = ledger.today_check(con, today())
+        import viec
+        todo = viec.todo(con, tchk)
         charts = {
             "bccs": ledger.daily_series(con, "BCCS", d1, d2),
             "pay": ledger.daily_series(con, "PAYMENT", d1, d2),
@@ -143,26 +213,45 @@ def home():
         staff_bccs = ledger.bccs_staff_revenue(con, d1, d2, bccs[0])
     first = date.today().replace(day=1)
     prev_end = first - timedelta(days=1)
-    return render_template("home.html", tchk=tchk, today_month=first.isoformat(), today_=today(),
-                           prev_m1=prev_end.replace(day=1).isoformat(), prev_m2=prev_end.isoformat(), charts=charts, staff_pay=staff_pay, staff_bccs=staff_bccs, day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, unmapped=unmapped, new_staff=new_staff, batches=batches,
+    return render_template("home.html", todo=todo, today_month=first.isoformat(), today_=today(),
+                           prev_m1=prev_end.replace(day=1).isoformat(), prev_m2=prev_end.isoformat(), charts=charts, staff_pay=staff_pay, staff_bccs=staff_bccs, day=day, mode=mode, d1=d1, d2=d2, bccs=bccs, pay=pay, batches=batches,
                            tree=tree, grand=grand)
 
 
 # ------------------------------------------------------------------ Nhập tiền
 def _parse_amount(s):
-    s = str(s).strip().replace(" ", "")
-    if "," in s and "." in s:                        # 1.234,50 hoặc 1,234.50
-        s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
-    elif s.count(",") == 1 and len(s.split(",")[1]) <= 2:
-        s = s.replace(",", ".")                      # 1234,5
+    """Đọc số tiền kiểu Anh (1,234.50) hoặc kiểu Việt (1.234,50). Tiền USD chỉ có 2 số lẻ nên 1.250 = 1,250.00."""
+    if isinstance(s, (int, float)) and not isinstance(s, bool):
+        return round(float(s), 2)
+    t = str(s).strip().replace(" ", "").replace("\u00a0", "").replace("$", "").upper().replace("USD", "")
+    neg = t.startswith("-")
+    t = t[1:] if neg else t
+    if re.fullmatch(r"\d+", t):
+        v = float(t)
+    elif re.fullmatch(r"\d*[.,]\d{1,2}", t):                                      # 1234.5 · 1234,50
+        v = float(t.replace(",", "."))
+    elif re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})+", t):                            # 1,250
+        v = float(t.replace(",", ""))
+    elif re.fullmatch(r"[1-9]\d{0,2}(?:\.\d{3})+", t):                            # 1.250 · 1.234.567
+        v = float(t.replace(".", ""))
+    elif re.fullmatch(r"\d{1,3}(?:,\d{3})+\.\d+|\d+\.\d+", t) and not re.search(r"\.\d\d0*[1-9]", t):   # 1,234.50 · 12.5000
+        v = float(t.replace(",", ""))
+    elif re.fullmatch(r"\d{1,3}(?:\.\d{3})+,\d{1,2}", t):                         # 1.234,50
+        v = float(t.replace(".", "").replace(",", "."))
     else:
-        s = s.replace(",", "")
-    return float(s)
+        raise ValueError(f"không đọc được số tiền '{s}'")
+    return -v if neg else v
 
 
-def _save_deposit(con, f, dedupe=False):
+def _ambiguous(s):
+    """'1.250': có người hiểu là 1,25 — cần báo rõ số app đã hiểu."""
+    return isinstance(s, str) and bool(re.fullmatch(r"-?[1-9]\d{0,2}\.\d{3}", s.strip()))
+
+
+def _save_deposit(con, f, dedupe=False, ask=False):
     """Kiểm tra + lưu 1 khoản nộp. Trả về (id, lỗi). dedupe=True (import file / dán nhiều dòng):
-    bỏ qua dòng trùng hệt khoản đã có (cùng ngày, giờ, đơn vị, số tiền, ngân hàng, dịch vụ, ghi chú)."""
+    bỏ qua dòng trùng hệt khoản đã có (cùng ngày, giờ, đơn vị, số tiền, ngân hàng, dịch vụ, ghi chú).
+    ask=True (nhập tay 1 khoản): nghi trùng / ngày quá cũ thì trả lỗi bắt đầu bằng 'ASK:' để hỏi lại người dùng."""
     try:
         amount = _parse_amount(f.get("amount", ""))
     except ValueError:
@@ -184,6 +273,8 @@ def _save_deposit(con, f, dedupe=False):
         dt = importers._to_date(f.get("dep_date", ""))
     except ValueError as e:
         return None, str(e)
+    if dt > (date.today() + timedelta(days=1)).isoformat():
+        return None, f"Ngày nộp {dt[8:]}/{dt[5:7]}/{dt[:4]} ở tương lai — kiểm tra lại ngày"
     opt = next((o for o in ledger.erp_options(con) if b["code"] in o["branches"]), None)
     if not f.get("id") and opt and not opt["dep_bccs" if svc == "BCCS" else "dep_payment"]:
         return None, f"Đơn vị {opt['code']} đang TẮT nhập tiền {svc}"
@@ -195,6 +286,33 @@ def _save_deposit(con, f, dedupe=False):
             "SELECT 1 FROM deposits WHERE dep_date=? AND COALESCE(dep_time,'')=COALESCE(?,'') AND branch_code=? "
             "AND ABS(amount-?)<0.005 AND bank=? AND service=? AND COALESCE(note,'')=?", vals).fetchone():
         return None, "DUP"
+    old = con.execute("SELECT d.*, COALESCE((SELECT SUM(m.amount) FROM pay_match m WHERE m.deposit_id=d.id),0) applied "
+                      "FROM deposits d WHERE id=?", (int(f["id"]),)).fetchone() if f.get("id") else None
+    if f.get("id") and not old:
+        return None, "Khoản nộp này không còn (đã bị xóa) — tải lại trang"
+    if old and old["applied"] > 0.005:                      # đã gạch hóa đơn: không cho sửa làm sai số đã gạch
+        if amount < old["applied"] - 0.005:
+            return None, f"Khoản nộp đã gạch hóa đơn {old['applied']:,.2f}, không sửa xuống {amount:,.2f} được — hãy bỏ gạch bớt hóa đơn trước"
+        if (old["service"], old["branch_code"]) != (svc, b["code"]):
+            return None, f"Khoản nộp đã gạch hóa đơn {old['applied']:,.2f} — hãy bỏ gạch trước khi đổi đơn vị hoặc dịch vụ"
+    lk = safety.lock_to(con)
+    if lk and (min(dt, old["dep_date"]) if old else dt) <= lk and (not old or (
+            old["dep_date"], old["branch_code"], old["bank"], old["service"]) != (dt, b["code"], bank, svc) or abs(old["amount"] - amount) > 0.004):
+        return None, safety.lock_msg(lk)
+    if ask and not f.get("force"):
+        q = []
+        same = old and (old["dep_date"], old["branch_code"], old["service"]) == (dt, b["code"], svc) and abs(old["amount"] - amount) < 0.005
+        if not same:
+            d0 = con.execute("SELECT dep_time, bank, created_at FROM deposits WHERE dep_date=? AND branch_code=? AND service=? "
+                             "AND ABS(amount-?)<0.005 AND id<>?", (dt, b["code"], svc, amount, old["id"] if old else 0)).fetchall()
+            if d0:
+                q.append(f"CÓ THỂ TRÙNG: đã có {len(d0)} khoản cùng số tiền {amount:,.2f} · {b['erp_code'] or b['code']} · {dt[8:]}/{dt[5:7]} ("
+                         + "; ".join(f"{x['bank']}, nhập lúc {x['created_at'] or '?'}" for x in d0[:3]) + ").")
+        if (not old or old["dep_date"] != dt) and dt < (date.today() - timedelta(days=60)).isoformat():
+            q.append(f"Ngày nộp {dt[8:]}/{dt[5:7]}/{dt[:4]} đã quá 60 ngày.")
+        if q:
+            return None, "ASK:" + " ".join(q)
+    note_op(("Sửa" if old else "Lưu") + f" khoản nộp {b['erp_code'] or b['code']} · {amount:,.2f} · {bank} · {svc} · {dt[8:]}/{dt[5:7]}")
     if f.get("id"):
         con.execute("UPDATE deposits SET dep_date=?,dep_time=?,branch_code=?,amount=?,bank=?,service=?,note=? WHERE id=?",
                     vals + (int(f["id"]),))
@@ -243,13 +361,16 @@ def api_deposit_save():
     with db.connect() as con:
         import bank
         for it in items:
-            i, err = _save_deposit(con, it, dedupe=bool(it.get("_bulk")))
+            i, err = _save_deposit(con, it, dedupe=bool(it.get("_bulk")), ask=not it.get("_bulk"))
             if err == "DUP":
                 err = "Trùng khoản nộp đã có (bỏ qua)"
             if i and it.get("tx_id"):                     # nhập từ giao dịch sao kê: ghép luôn
                 con.execute("DELETE FROM dep_match WHERE deposit_id=? OR tx_id=?", (i, it["tx_id"]))
                 con.execute("INSERT INTO dep_match(deposit_id, tx_id, manual) VALUES(?,?,1)", (i, it["tx_id"]))
-            out.append({"ok": err is None, "error": err, "row": i})
+            ask = bool(err and err.startswith("ASK:"))
+            out.append({"ok": err is None, "error": err[4:] if ask else err, "ask": ask, "row": i})
+        if len(items) > 1:
+            note_op(f"Nhập nhiều dòng tiền nộp: {sum(o['ok'] for o in out)} khoản")
         bank.auto_match(con)
         for o in out:
             o["row"] = _dep_row(con, o["row"]) if o["row"] else None
@@ -268,6 +389,10 @@ def api_match_set():
     """Ghép tay / bỏ ghép 1 khoản nộp với 1 giao dịch sao kê doanh thu."""
     j = request.get_json(force=True)
     with db.connect() as con:
+        d0 = _dep_row(con, j["deposit_id"])
+        if not d0:
+            return {"ok": False, "error": "Khoản nộp này không còn (đã bị xóa) — tải lại trang"}
+        note_op(("Ghép" if j.get("tx_id") else "Bỏ ghép") + f" sao kê khoản nộp {d0['erp'] or d0['branch_code']} · {d0['amount']:,.2f} · {d0['dep_date'][8:]}/{d0['dep_date'][5:7]}")
         con.execute("DELETE FROM dep_match WHERE deposit_id=?", (j["deposit_id"],))
         con.execute("DELETE FROM dep_nomatch WHERE deposit_id=?", (j["deposit_id"],))
         if j.get("tx_id"):
@@ -284,9 +409,19 @@ def api_match_set():
 @app.delete("/api/nop-tien/<int:i>")
 def api_deposit_delete(i):
     with db.connect() as con:
-        con.execute("DELETE FROM deposits WHERE id=?", (i,))
-        con.execute("DELETE FROM pay_match WHERE deposit_id=?", (i,))
+        _delete_deposit(con, i)
     return {"ok": True}
+
+
+def _delete_deposit(con, i):
+    d0 = _dep_row(con, i)
+    if not d0:
+        return
+    note_op(f"Xóa khoản nộp {d0['erp'] or d0['branch_code']} · {d0['amount']:,.2f} · {d0['bank']} · {d0['service']} · {d0['dep_date'][8:]}/{d0['dep_date'][5:7]}"
+            + (f" (đang gạch {d0['n_inv']} HĐ)" if d0["n_inv"] else ""))
+    for t in ("pay_match", "dep_match", "dep_nomatch"):
+        con.execute(f"DELETE FROM {t} WHERE deposit_id=?", (i,))
+    con.execute("DELETE FROM deposits WHERE id=?", (i,))
 
 
 @app.route("/nop-tien", methods=["GET", "POST"])
@@ -385,7 +520,7 @@ def deposit_import():
     if not cols:
         cols = {"date": 0, "time": 1, "branch": 2, "amount": 3, "bank": 4, "service": 5, "note": 6}
     g = lambda r, k: (r[cols[k]] if k in cols and cols[k] < len(r) else "")
-    ok, errs, dups = 0, [], 0
+    ok, errs, dups, tot, amb = 0, [], 0, 0.0, []
     defbank, defsvc = request.form.get("bank") or "", request.form.get("service") or ""
     with db.connect() as con:
         for n, r in enumerate(rows[start:], start=start + 1):
@@ -409,7 +544,13 @@ def deposit_import():
                 errs.append(f"Dòng {n}: {err}")
             else:
                 ok += 1
-    flash(f"Import tiền nộp: lưu {ok} dòng, lỗi {len(errs)}" + (f", bỏ qua {dups} dòng trùng đã có" if dups else ""),
+                tot += _parse_amount(item["amount"])
+                if _ambiguous(item["amount"]):
+                    amb.append(f"dòng {n}: '{item['amount']}' = {_parse_amount(item['amount']):,.2f}")
+        note_op(f"Import tiền nộp {fs.filename}: {ok} dòng, tổng {tot:,.2f}")
+    if amb:
+        flash("Kiểm tra lại số tiền app đã hiểu: " + "; ".join(amb[:20]), "err")
+    flash(f"Import tiền nộp: lưu {ok} dòng, tổng {tot:,.2f}, lỗi {len(errs)}" + (f", bỏ qua {dups} dòng trùng đã có" if dups else ""),
           "ok" if not errs else "err")
     for e in errs[:30]:
         flash(e, "err")
@@ -419,8 +560,7 @@ def deposit_import():
 @app.post("/nop-tien/<int:i>/xoa")
 def deposit_delete(i):
     with db.connect() as con:
-        con.execute("DELETE FROM deposits WHERE id=?", (i,))
-        con.execute("DELETE FROM pay_match WHERE deposit_id=?", (i,))
+        _delete_deposit(con, i)
     flash("Đã xóa", "ok")
     return redirect(request.referrer or url_for("deposits"))
 
@@ -446,36 +586,123 @@ def upload():
                 fs.save(tmp.name)
                 path = tmp.name
             try:
-                with db.connect() as con:      # mỗi file 1 giao dịch: file lỗi không ảnh hưởng file khác
-                    if kind == "BCCS":
-                        p = importers.import_bccs(con, path, fs.filename, rev_date)
-                        if p["date"] in seen_days:
-                            p["checks"].insert(0, f"CẢNH BÁO: ngày {p['date']} đã có file {seen_days[p['date']]} trong lần nạp này "
-                                                  "— dữ liệu ngày này lấy theo file sau (ghi đè, không cộng dồn).")
-                        seen_days[p["date"]] = fs.filename
-                        results.append({"file": fs.filename, "ok": True, "date": p["date"], "total": p["total"],
-                                        "checks": p["checks"], "src": "TH_CN" if p["branches"] else "CT_NV (mapping NV)",
-                                        "new": p["new_staff"]})
-                    else:
-                        p = importers.import_payment(con, path, fs.filename)
-                        results.append({"file": fs.filename, "ok": True, "date": f"{p['from']} → {p['to']}",
-                                        "total": p["total"], "checks": p["checks"], "src": "", "new": p["new_staff"]})
-            except Exception as ex:  # noqa: BLE001
-                results.append({"file": fs.filename, "ok": False, "date": "", "total": None,
-                                "checks": [f"LỖI: {ex}"], "src": "", "new": 0})
+                results.append(_import_one(kind, path, fs.filename, rev_date, seen_days))
             finally:
                 _rm(path)
         n_ok = sum(r["ok"] for r in results)
+        note_op(f"Nạp {kind}: " + ", ".join(r["file"] for r in results if r["ok"])[:200])
         flash(f"Nạp {kind}: {n_ok}/{len(results)} file thành công", "ok" if n_ok == len(results) else "err")
-        n_new = sum(r["new"] for r in results)
-        if n_new:
-            flash(f"Có {n_new} nhân viên mới đã tự thêm vào danh mục và gợi ý chi nhánh/ERP — vào trang mapping, lọc 'NV mới' để xác nhận.", "err")
+        _flash_new_staff(results)
+    return _upload_page(results=results, kind=request.form.get("kind", ""))
+
+
+def _flash_new_staff(results):
+    n_new = sum(r["new"] for r in results)
+    if n_new:
+        flash(f"Có {n_new} nhân viên mới đã tự thêm vào danh mục và gợi ý chi nhánh/ERP — vào trang mapping, lọc 'NV mới' để xác nhận.", "err")
+
+
+def _upload_page(results=(), kind="", files=None, token=""):
+    import nhandien
     with db.connect() as con:
         batches = con.execute("SELECT b.*, CASE kind WHEN 'BCCS' THEN (SELECT COUNT(*) FROM bccs_check r WHERE r.rev_date=b.date_from "
                               "AND b.id=(SELECT MAX(id) FROM import_batches x WHERE x.kind='BCCS' AND x.date_from=b.date_from)) "
+                              "WHEN 'CLHD' THEN (SELECT COUNT(*) FROM uninv r WHERE r.batch_id=b.id) "
                               "ELSE (SELECT COUNT(*) FROM payment_rev r WHERE r.batch_id=b.id) END live "
                               "FROM import_batches b ORDER BY id DESC LIMIT 50").fetchall()
-    return render_template("upload.html", results=results, kind=request.form.get("kind", ""), batches=batches)
+    return render_template("upload.html", results=results, kind=kind, batches=batches, files=files, token=token, KINDS=nhandien.KINDS)
+
+
+def _import_one(kind, path, name, rev_date=None, seen_days=None):
+    """Nạp 1 file trong 1 giao dịch riêng: file lỗi không ảnh hưởng file khác."""
+    seen_days = {} if seen_days is None else seen_days
+    out = {"file": name, "kind": kind, "ok": True, "src": "", "new": 0}
+    try:
+        with db.connect() as con:
+            if kind == "BCCS":
+                p = importers.import_bccs(con, path, name, rev_date)
+                if p["date"] in seen_days:
+                    p["checks"].insert(0, f"CẢNH BÁO: ngày {p['date']} đã có file {seen_days[p['date']]} trong lần nạp này "
+                                          "— dữ liệu ngày này lấy theo file sau (ghi đè, không cộng dồn).")
+                seen_days[p["date"]] = name
+                out.update(date=p["date"], total=p["total"], checks=p["checks"], new=p["new_staff"],
+                           src="TH_CN" if p["branches"] else "CT_NV (mapping NV)")
+            elif kind == "PAYMENT":
+                p = importers.import_payment(con, path, name)
+                out.update(date=f"{p['from']} → {p['to']}", total=p["total"], checks=p["checks"], new=p["new_staff"])
+            elif kind == "SAOKE":
+                import bank
+                with open(path, "rb") as f:
+                    r = bank.import_statement(con, f.read(), name)
+                bank.auto_match(con)
+                out.update(date=f"{r['d1']} → {r['d2']}", total=r["credit"], src=f"{r['bank']} {r['account']}",
+                           checks=[f"{r['new']} giao dịch mới, {r['dup']} giao dịch đã có sẵn"]
+                           + ([f"CẢNH BÁO: bỏ qua {r['locked']} giao dịch thuộc kỳ đã khóa sổ"] if r["locked"] else []))
+            elif kind == "CLHD":
+                import uninv
+                r = uninv.import_file(con, path, name)
+                out.update(date=f"{r['d1']} → {r['d2']}", total=r["total"], checks=[f"{r['rows']} dòng, {r['staff']} nhân viên"])
+            else:
+                raise ValueError("chưa chọn loại file")
+    except Exception as ex:  # noqa: BLE001
+        out.update(ok=False, date="", total=None, checks=[f"LỖI: {ex}"], src="", new=0)
+    return out
+
+
+UPLOADS = {}          # token -> [{path, name}] file đang chờ xác nhận nạp
+
+
+@app.post("/nap-doanh-thu/nhan-dien")
+def upload_detect():
+    """Bước 1: thả mọi file vào, app nhận loại + đọc thử. Chưa ghi gì."""
+    import nhandien
+    import uuid
+    files = [f for f in request.files.getlist("file") if f and f.filename]
+    if not files:
+        flash("Chưa chọn file", "err")
+        return redirect(url_for("upload"))
+    for old in list(UPLOADS)[:-3]:
+        for x in UPLOADS.pop(old):
+            _rm(x["path"])
+    items = []
+    with db.connect() as con:
+        for fs in files:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(fs.filename)[1].lower()) as t:
+                fs.save(t.name)
+                path = t.name
+            it = {"path": path, "name": fs.filename, "kind": "", "warn": [], "d1": "", "d2": "", "n": None, "total": None}
+            try:
+                it["kind"], msg = nhandien.guess(path, fs.filename)
+                pv = nhandien.preview(con, path, fs.filename, it["kind"])
+                it.update(pv, warn=([msg] if msg else []) + pv["warn"])
+            except Exception as ex:  # noqa: BLE001
+                it["warn"] = [f"LỖI: {ex}"]
+            items.append(it)
+    order = list(nhandien.KINDS)
+    items.sort(key=lambda x: (order.index(x["kind"]) if x["kind"] else 9, x["d1"], x["name"]))
+    tok = uuid.uuid4().hex[:12]
+    UPLOADS[tok] = items
+    return _upload_page(files=items, token=tok)
+
+
+@app.post("/nap-doanh-thu/nap-tat-ca")
+def upload_run():
+    """Bước 2: nạp các file đã xác nhận."""
+    items = UPLOADS.pop(request.form.get("token", ""), None)
+    if not items:
+        flash("Phiên nạp đã hết hạn, hãy chọn lại file", "err")
+        return redirect(url_for("upload"))
+    results, seen = [], {}
+    for i, it in enumerate(items):
+        k = request.form.get(f"k_{i}", "")
+        if k and k != "SKIP":
+            results.append(_import_one(k, it["path"], it["name"], None, seen))
+        _rm(it["path"])
+    n_ok = sum(r["ok"] for r in results)
+    note_op("Nạp file: " + ", ".join(r["file"] for r in results if r["ok"])[:200])
+    flash(f"Nạp file: {n_ok}/{len(results)} file thành công", "ok" if n_ok == len(results) and results else "err")
+    _flash_new_staff(results)
+    return _upload_page(results=results, kind="")
 
 
 @app.post("/nap-doanh-thu/xoa-lan/<int:bid>")
@@ -492,7 +719,10 @@ def delete_batch(bid):
             n = con.execute("DELETE FROM bccs_check WHERE rev_date=?", (b["date_from"],)).rowcount
             con.execute("DELETE FROM bccs_rev WHERE rev_date=?", (b["date_from"],))
             con.execute("DELETE FROM bccs_days WHERE rev_date=?", (b["date_from"],))
+        elif b["kind"] == "CLHD":
+            n = con.execute("DELETE FROM uninv WHERE batch_id=?", (bid,)).rowcount
         con.execute("DELETE FROM import_batches WHERE id=?", (bid,))
+        note_op(f"Xóa lần nạp {b['kind']} {b['filename']}: {n} dòng")
     flash(f"Đã xóa lần nạp #{bid} ({b['kind']} {b['date_from']} → {b['date_to']}): {n} dòng", "ok")
     return redirect(url_for("upload"))
 
@@ -515,6 +745,7 @@ def delete_range():
         # xóa lịch sử nạp không còn dòng dữ liệu nào
         con.execute("DELETE FROM import_batches WHERE (kind='BCCS' AND NOT EXISTS (SELECT 1 FROM bccs_check r WHERE r.rev_date=import_batches.date_from)) "
                     "OR (kind='PAYMENT' AND NOT EXISTS (SELECT 1 FROM payment_rev r WHERE r.batch_id=import_batches.id))")
+    note_op(f"Xóa doanh thu {kind} {d1} → {d2}: {n} dòng")
     flash(f"Đã xóa {n} dòng doanh thu {kind} từ {d1} đến {d2}", "ok")
     return redirect(url_for("upload"))
 
@@ -613,7 +844,7 @@ def branches():
             elif f.get("action") == "opening":
                 if f.get("amount", "").strip():
                     con.execute("INSERT OR REPLACE INTO openings VALUES(?,?,?,?)",
-                                (f["service"], f["branch_code"], f["as_of"], float(f["amount"].replace(",", ""))))
+                                (f["service"], f["branch_code"], f["as_of"], _parse_amount(f["amount"])))
                 else:
                     con.execute("DELETE FROM openings WHERE service=? AND branch_code=?",
                                 (f["service"], f["branch_code"]))
@@ -952,6 +1183,7 @@ def api_pay_dep_alloc(dep_id):
         if st["dep"]["remain"] <= 0.005:
             return {"error": "Khoản nộp đã dùng hết", **st}
         n, used, remain, partial, skipped = _alloc_deposit(con, st["dep"], inv_nos)
+        note_op(f"Gạch {n} hóa đơn – {used:,.2f} từ khoản nộp {st['dep']['branch_code']} {st['dep']['dep_date'][8:]}/{st['dep']['dep_date'][5:7]}")
         st = _dep_state(con, dep_id)
     return {"msg": f"Đã gạch {used:,.2f} → {n} hóa đơn" + (" (hóa đơn cuối trả 1 phần)" if partial else "")
             + (f"; {skipped} hóa đơn chưa trả vì hết tiền" if skipped else "")
@@ -965,15 +1197,16 @@ def api_pay_dep_note(dep_id):
     with db.connect() as con:
         con.execute("UPDATE deposits SET pend_note=? WHERE id=?", (note or None, dep_id))
         st = _dep_state(con, dep_id)
-    return {"msg": "Đã lưu ghi chú", **st}
+    return {"msg": "Đã lưu ghi chú", **st} if st else ({"error": "Khoản nộp này không còn (đã bị xóa) — tải lại trang"}, 404)
 
 
 @app.delete("/api/pay-dep/<int:dep_id>/<path:inv>")
 def api_pay_dep_unalloc(dep_id, inv):
     with db.connect() as con:
+        note_op(f"Bỏ gạch hóa đơn {inv}")
         con.execute("DELETE FROM pay_match WHERE deposit_id=? AND invoice_no=? AND mode='alloc'", (dep_id, inv))
         st = _dep_state(con, dep_id)
-    return {"msg": "Đã bỏ gạch hóa đơn", **st}
+    return {"msg": "Đã bỏ gạch hóa đơn", **st} if st else ({"error": "Khoản nộp này không còn (đã bị xóa) — tải lại trang"}, 404)
 
 
 @app.post("/cuoc-ton/ck")
@@ -1080,9 +1313,28 @@ def remind_view():
     for c in cards:
         c["text"] = ftxt(c, lang(), view) if kind == "BCCS" else ftxt(c, lang())
         c["wa"], c["mail"] = msgs.bccs(c, lang(), view) if kind == "BCCS" else msgs.payment(c, lang())
+        c["rem"] = _reminded(kind, c["code"])
     return render_template("remind.html", cards=cards, d1=d1, d2=d2, unit=unit or "", units=units, kind=kind, op=op,
                            view=view,
                            qs=f"kind={kind}&d1={d1}&d2={d2}&op={'1' if op else '0'}")
+
+
+def _reminded(kind, unit):
+    """Lần nhắc gần nhất của đơn vị: {ts, channel, today} hoặc None."""
+    with db.connect() as con:
+        r = con.execute("SELECT ts, channel, user, d1, d2 FROM remind_log WHERE kind=? AND unit=? ORDER BY id DESC LIMIT 1", (kind, unit)).fetchone()
+    return dict(r, today=r["ts"][:10] == today()) if r else None
+
+
+@app.post("/api/da-nhac")
+def remind_mark():
+    """Ghi lại đơn vị đã được nhắc (khi copy/tải phiếu, hoặc bấm đánh dấu)."""
+    j = request.get_json(force=True)
+    with db.connect() as con:
+        for u in j.get("units") or []:
+            con.execute("INSERT INTO remind_log(ts,user,kind,unit,d1,d2,channel) VALUES(?,?,?,?,?,?,?)",
+                        (safety.now(), safety.user(), j["kind"], u, j.get("d1"), j.get("d2"), j.get("channel")))
+    return {"ok": True, "ts": safety.now()[:16]}
 
 
 @app.get("/nhac-no/png")
@@ -1339,6 +1591,7 @@ def statements():
                     try:
                         r = bank.import_statement(con, fs.read(), fs.filename)
                         results.append({"file": fs.filename, "ok": True, **r})
+                        note_op("Nạp sao kê: " + ", ".join(x["file"] for x in results if x["ok"])[:200])
                         bank.auto_match(con)
                     except Exception as ex:  # noqa: BLE001
                         results.append({"file": fs.filename, "ok": False, "err": str(ex)})
@@ -1350,6 +1603,7 @@ def statements():
                 flash(f"Đã lưu TK {f['account_no']}", "ok")
                 return redirect(url_for("statements"))
             elif act == "cls":
+                note_op("Phân loại giao dịch sao kê")
                 for k, v in request.form.items():
                     if k.startswith("c__"):
                         tid = int(k[3:])
@@ -1424,6 +1678,7 @@ def uninv_view():
                     path = t.name
                 try:
                     r = uninv.import_file(con, path, fs.filename)
+                    note_op(f"Nạp file chưa lập HĐ {fs.filename}")
                     flash(f"Đã nạp {fs.filename}: kỳ {r['d1']} → {r['d2']}, {r['rows']} dòng, {r['staff']} nhân viên, "
                           f"tổng {r['total']:,.2f}", "ok")
                 except Exception as ex:  # noqa: BLE001
@@ -1438,6 +1693,8 @@ def uninv_view():
         branch = request.args.get("branch", "")
         allr = uninv.rows(con, None, zero)
         summ = uninv.summary(allr)
+        for b in summ:
+            b["rem"] = _reminded("CLHD", b["br"])
         rs = [r for r in allr if r["br"] == branch] if branch else []
         sts = uninv.by_staff(rs)
         batches = con.execute("SELECT * FROM import_batches WHERE kind='CLHD' ORDER BY id DESC LIMIT 5").fetchall()
@@ -1593,6 +1850,129 @@ def reconcile_view():
         return xlsx(f"DoiChieu_SaoKe_{d1}_{d2}.xlsx", f"ĐỐI CHIẾU TIỀN NỘP NHẬP TAY VỚI SAO KÊ {d1} → {d2}",
                     ["Loại chênh lệch", "Ngày", "Ngân hàng", "Chi nhánh", "Dịch vụ / TK", "Số tiền", "Ghi chú / Diễn giải"], data)
     return render_template("reconcile.html", rc=rc, d1=d1, d2=d2, tol=tol)
+
+
+# ------------------------------------------------------------------ HĐ hủy còn giữ tiền
+@app.get("/hd-huy")
+def pay_over_view():
+    with db.connect() as con:
+        return render_template("pay_over.html", rows=ledger.pay_over(con))
+
+
+@app.post("/hd-huy")
+def pay_over_release():
+    """Trả tiền của HĐ đã hủy / giảm tiền về khoản nộp để gạch cho hóa đơn khác."""
+    sel = set(request.form.getlist("k"))
+    n = amt = 0
+    with db.connect() as con:
+        for r in ledger.pay_over(con):
+            if f"{r['deposit_id']}|{r['invoice_no']}" not in sel:
+                continue
+            key = (r["invoice_no"], r["deposit_id"])
+            if r["amount"] - r["excess"] <= 0.005:
+                con.execute("DELETE FROM pay_match WHERE invoice_no=? AND deposit_id=?", key)
+            else:
+                con.execute("UPDATE pay_match SET amount=amount-? WHERE invoice_no=? AND deposit_id=?", (r["excess"],) + key)
+            con.execute("UPDATE deposits SET reserved=1 WHERE id=?", (r["deposit_id"],))      # giữ lại để gạch tay
+            n += 1
+            amt += r["excess"]
+        note_op(f"Trả tiền HĐ hủy về khoản nộp: {amt:,.2f} ({n} HĐ)")
+    flash(f"Đã trả tiền về khoản nộp: {amt:,.2f} ({n} dòng) — vào Nhập tiền nộp → Gạch HĐ để gạch cho hóa đơn khác" if n else "Chưa tích hóa đơn nào",
+          "ok" if n else "err")
+    return redirect(url_for("pay_over_view"))
+
+
+# ------------------------------------------------------------------ Nhật ký / hoàn tác
+@app.get("/nhat-ky")
+def journal():
+    with db.connect() as con:
+        rows = con.execute("SELECT * FROM oplog WHERE n>0 ORDER BY id DESC LIMIT 500").fetchall()
+        last = safety.last_op(con)
+    return render_template("journal.html", rows=rows, last=last["id"] if last else 0, keep=safety.KEEP_UNDO)
+
+
+@app.post("/hoan-tac")
+def undo_op():
+    try:
+        with db.connect() as con:
+            r = safety.undo(con, int(request.form["op"]))
+        flash(f"Đã hoàn tác: {r['action']}", "ok")
+    except ValueError as e:
+        flash(str(e), "err")
+    # trang có được sau khi POST (vd. kết quả nạp file) không mở lại bằng GET được
+    back = request.referrer or ""
+    return redirect(url_for("journal") if not back or "/nap-doanh-thu/" in back else back)
+
+
+# ------------------------------------------------------------------ Sao lưu / khóa sổ
+@app.route("/sao-luu", methods=["GET", "POST"])
+def backup_view():
+    if request.method == "POST":
+        act = request.form.get("action")
+        try:
+            if act == "now":
+                flash(f"Đã sao lưu: {safety.backup('tay')}", "ok")
+            elif act == "dir2":
+                d = request.form.get("dir2", "").strip().strip('"')
+                if d and not os.path.isdir(d):
+                    raise ValueError(f"Không thấy thư mục {d}")
+                db.set_setting("backup_dir2", d)
+                flash("Đã lưu thư mục sao lưu thứ hai", "ok")
+                if d:
+                    safety.backup("tay")
+            elif act in ("restore", "restore_file"):
+                if act == "restore":
+                    name = request.form.get("name", "")
+                    if not safety.NAME_RE.match(name):
+                        raise ValueError("Tên bản sao lưu không hợp lệ")
+                    path, tmp = os.path.join(safety.backup_dir(), name), None
+                else:
+                    fs = request.files.get("file")
+                    if not fs or not fs.filename:
+                        raise ValueError("Chưa chọn file")
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=".bak") as t:
+                        fs.save(t.name)
+                        path = tmp = t.name
+                try:
+                    before = safety.restore(path)
+                finally:
+                    if tmp:
+                        _rm(tmp)
+                flash(f"Đã khôi phục. Dữ liệu ngay trước khi khôi phục được giữ ở {before}", "ok")
+        except (ValueError, OSError) as e:
+            flash(f"Lỗi: {e}", "err")
+        return redirect(url_for("backup_view"))
+    with db.connect() as con:
+        lk = safety.lock_to(con)
+    prev = (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    return render_template("backup.html", rows=safety.list_backups(), dir1=safety.backup_dir(), dir2=db.get_setting("backup_dir2", ""),
+                           err=db.get_setting("backup_err", ""), lk=lk, prev=prev, db_path=os.path.abspath(db.DB_PATH))
+
+
+@app.get("/sao-luu/tai/<name>")
+def backup_download(name):
+    if not safety.NAME_RE.match(name):
+        return "not found", 404
+    return send_file(os.path.join(safety.backup_dir(), name), as_attachment=True, download_name=name)
+
+
+@app.post("/khoa-so")
+def lock_view():
+    with db.connect() as con:
+        if request.form.get("action") == "unlock":
+            con.execute("DELETE FROM settings WHERE key='lock_to'")
+            note_op("Mở khóa sổ")
+            flash("Đã mở khóa sổ", "ok")
+        else:
+            m = request.form.get("month", "")
+            if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", m) or m >= date.today().strftime("%Y-%m"):
+                flash("Chỉ khóa được tháng đã kết thúc", "err")
+                return redirect(url_for("backup_view"))
+            end = f"{m}-{calendar.monthrange(int(m[:4]), int(m[5:]))[1]:02d}"
+            con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('lock_to',?)", (end,))
+            note_op(f"Khóa sổ đến {end[8:]}/{end[5:7]}/{end[:4]}")
+            flash(f"Đã khóa sổ đến {end[8:]}/{end[5:7]}/{end[:4]}", "ok")
+    return redirect(url_for("backup_view"))
 
 
 def xlsx(fname, title, head, data):

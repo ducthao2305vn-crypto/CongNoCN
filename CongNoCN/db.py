@@ -168,6 +168,14 @@ def connect():
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
+    try:                                  # đang trong 1 thao tác ghi (POST/DELETE): bật nhật ký hoàn tác + khóa sổ
+        from flask import g, has_request_context
+        op = g.get("op") if has_request_context() else None
+    except ImportError:
+        op = None
+    if op:
+        import safety
+        safety.attach(con, op)
     return con
 
 
@@ -178,6 +186,8 @@ def init_db():
         bank.init(con)
         import uninv
         uninv.ensure(con)
+        import safety
+        con.executescript(safety.SCHEMA)
         cols = [r[1] for r in con.execute("PRAGMA table_info(branches)")]
         if "erp_code" not in cols:        # nâng cấp CSDL cũ
             con.execute("ALTER TABLE branches ADD COLUMN erp_code TEXT")

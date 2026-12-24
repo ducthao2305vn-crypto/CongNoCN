@@ -216,13 +216,21 @@ def import_statement(con, raw, filename, bank_override=None):
         con.execute("INSERT INTO bank_accounts(account_no,bank,purpose) VALUES(?,?,?)",
                     (acc, bank_override or p["bank_guess"], purpose))
         a = con.execute("SELECT * FROM bank_accounts WHERE account_no=?", (acc,)).fetchone()
-    new = dup = 0
+    new = dup = locked = 0
+    import safety
+    lk = safety.lock_to(con)
     seen = {}
     for r in p["rows"]:
         key = tx_key(acc, r["date"], r["credit"], r["debit"], r["balance"], r["desc"], r["ref"])
         seen[key] = seen.get(key, 0) + 1          # 2 dòng giống hệt trong cùng file vẫn giữ cả 2
         uid = hashlib.sha1(f"{key}|{seen[key]}".encode()).hexdigest()
         cls = classify(r, a["purpose"]) if r["credit"] > 0 else None
+        if lk and r["date"] <= lk:                 # kỳ đã khóa sổ: không thêm giao dịch mới
+            if con.execute("SELECT 1 FROM bank_tx WHERE uid=?", (uid,)).fetchone():
+                dup += 1
+            else:
+                locked += 1
+            continue
         cur = con.execute("INSERT OR IGNORE INTO bank_tx(uid,account_no,tx_date,ref,description,credit,debit,balance,cls) "
                           "VALUES(?,?,?,?,?,?,?,?,?)",
                           (uid, acc, r["date"], r["ref"], r["desc"], r["credit"], r["debit"], r["balance"], cls))
@@ -230,7 +238,8 @@ def import_statement(con, raw, filename, bank_override=None):
             new += 1
         else:
             dup += 1
-    return {"account": acc, "bank": a["bank"], "purpose": a["purpose"], "new": new, "dup": dup,
+    return {"account": acc, "bank": a["bank"], "purpose": a["purpose"], "new": new, "dup": dup, "locked": locked,
+            "d1": min((r["date"] for r in p["rows"]), default=""), "d2": max((r["date"] for r in p["rows"]), default=""),
             "credit": sum(r["credit"] for r in p["rows"]), "n": len(p["rows"])}
 
 

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block body %}
+<h2>Nhật ký thao tác</h2>
+<p class="muted">Mỗi lần lưu, xóa, ghép, gạch, nạp file đều được ghi lại. Hoàn tác đi lần lượt từ thao tác mới nhất; giữ được {{keep}} thao tác gần nhất. Cũ hơn thì dùng <a href="/sao-luu">bản sao lưu</a>.</p>
+{% if rows %}<table class="nosort"><tr><th>Lúc</th><th>Người dùng máy</th><th>Thao tác</th><th class="n">Số dòng thay đổi</th><th></th></tr>
+{% for r in rows %}<tr style="{{'opacity:.55' if r.undone_at}}"><td>{{r.ts}}</td><td>{{r.user}}</td><td>{{r.action}}</td><td class="n">{{r.n}}</td>
+<td>{% if r.undone_at %}<span class="muted">Đã hoàn tác {{r.undone_at}}</span>{% elif r.id==last %}<form method="post" action="/hoan-tac"><input type="hidden" name="op" value="{{r.id}}"><button class="btn g">↩ Hoàn tác</button></form>{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<p>Chưa có thao tác nào.</p>{% endif %}
+{% endblock %}

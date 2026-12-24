@@ -158,6 +158,10 @@ def import_bccs(con, path, filename, rev_date=None):
             raise ValueError(f"file có khoảng ngày {p['from']} → {p['to']}; hãy chọn 'Ngày doanh thu' và nạp riêng file này")
         rev_date = p["to"]
     p["date"] = rev_date
+    import safety
+    lk = safety.lock_to(con)
+    if lk and rev_date <= lk:
+        raise ValueError(safety.lock_msg(lk))
     src = "TH_CN" if p["branches"] else "CT_NV"
     if p["branches"]:
         p["total"] = sum(b[2] for b in p["branches"])
@@ -193,6 +197,9 @@ def rebuild_bccs_from_staff(con, dates=None):
     from ledger import branch_expr
     q = "SELECT rev_date FROM bccs_days WHERE src='CT_NV'"
     days = [r[0] for r in con.execute(q)] if dates is None else dates
+    import safety
+    lk = safety.lock_to(con)
+    days = [x for x in days if not lk or x > lk]       # kỳ đã khóa sổ: giữ nguyên số đã chốt
     for d in days:
         con.execute("DELETE FROM bccs_check WHERE rev_date=?", (d,))
         con.execute(f"INSERT INTO bccs_check(rev_date,branch_code,amount) SELECT rev_date, {branch_expr('BCCS','r')}, "
@@ -264,15 +271,29 @@ def suggest_branch(con, staff_code, bc_name):
 def import_payment(con, path, filename):
     """Nạp gạch nợ cước; ghi đè toàn bộ dữ liệu trong khoảng ngày của file."""
     p = parse_payment(path)
+    if not p["from"]:
+        raise ValueError("file không có giao dịch hoặc không đúng mẫu báo cáo gạch nợ Payment")
+    import safety
+    lk = safety.lock_to(con)
+    if lk and p["to"] <= lk:
+        raise ValueError(safety.lock_msg(lk))
+    p["locked"] = 0
+    # HĐ đang có trong kỳ của file: để phát hiện HĐ biến mất (bị hủy, hoặc file xuất thiếu)
+    old = {r["invoice_no"]: dict(r) for r in con.execute(
+        "SELECT * FROM payment_rev WHERE pay_date BETWEEN ? AND ? AND pay_date>? AND invoice_no<>''", (p["from"], p["to"], lk))}
     before = con.execute("SELECT COUNT(*) FROM staff_map WHERE source='PAYMENT'").fetchone()[0]
     cur = con.execute("INSERT INTO import_batches(kind,filename,date_from,date_to,rows,total,check_msg) "
                       "VALUES('PAYMENT',?,?,?,?,?,?)",
                       (filename, p["from"], p["to"], len(p["items"]), p["total"], "\n".join(p["checks"])))
     bid = cur.lastrowid
     # Chống trùng hóa đơn: 1 số hóa đơn chỉ tồn tại 1 dòng. Nạp lại / file chồng ngày → thay dòng cũ, không cộng thêm.
-    con.execute("DELETE FROM payment_rev WHERE pay_date BETWEEN ? AND ?", (p["from"], p["to"]))
+    con.execute("DELETE FROM payment_rev WHERE pay_date BETWEEN ? AND ? AND pay_date>?", (p["from"], p["to"], lk))
+    in_lock = {r[0] for r in con.execute("SELECT invoice_no FROM payment_rev WHERE pay_date<=? AND invoice_no<>''", (lk,))}
     seen, p["dup_in_file"], p["replaced"] = set(), 0, 0
     for i in p["items"]:
+        if lk and (i["pay_date"] <= lk or i["invoice_no"] in in_lock):
+            p["locked"] += 1                            # kỳ đã khóa sổ: giữ nguyên, không nạp đè
+            continue
         key = i["invoice_no"] or f"{i['contract']}|{i['pay_date']}|{i['amount']}|{i['staff_code']}"
         if key in seen:
             p["dup_in_file"] += 1
@@ -299,6 +320,20 @@ def import_payment(con, path, filename):
                 con.execute("UPDATE staff_map SET branch_code=? WHERE source='PAYMENT' AND staff_code=?",
                             (sug, code))
     p["new_staff"] = con.execute("SELECT COUNT(*) FROM staff_map WHERE source='PAYMENT'").fetchone()[0] - before
+    if p["locked"]:
+        p["checks"].append(f"Bỏ qua {p['locked']} hóa đơn thuộc kỳ đã khóa sổ (đến {lk}).")
+    gone = [r for k, r in old.items() if k not in seen]
+    if gone:
+        p["checks"].append(f"CẢNH BÁO: {len(gone)} hóa đơn đã nạp trước đây (tổng {sum(r['amount'] for r in gone):,.2f}) không còn trong file này. "
+                           "Nếu file xuất thiếu/lọc, hãy hoàn tác và nạp lại file đủ.")
+    n_paid = 0
+    for r in gone:
+        if con.execute("SELECT 1 FROM pay_match WHERE invoice_no=?", (r["invoice_no"],)).fetchone():
+            n_paid += 1
+            con.execute("INSERT OR REPLACE INTO pay_gone(invoice_no,pay_date,contract,subscriber,customer,amount,seen) VALUES(?,?,?,?,?,?,?)",
+                        (r["invoice_no"], r["pay_date"], r["contract"], r["subscriber"], r["customer"], r["amount"], safety.now()))
+    if n_paid:
+        p["checks"].append(f"CẢNH BÁO: {n_paid} hóa đơn trong số đó đã được gạch tiền → xem Báo cáo → HĐ hủy còn giữ tiền.")
     if p["dup_in_file"] or p["replaced"]:
         p["checks"].append(f"Chống trùng: bỏ {p['dup_in_file']} hóa đơn lặp trong file, thay {p['replaced']} hóa đơn "
                            "đã có từ lần nạp trước (không cộng đôi).")

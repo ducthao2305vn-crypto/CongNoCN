@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block body %}
+<h2>Hóa đơn đã hủy / giảm tiền nhưng còn giữ tiền</h2>
+<p class="muted">Khoản nộp đã gạch vào các hóa đơn này, nhưng file Payment nạp sau đó không còn hóa đơn, hoặc số tiền hóa đơn đã giảm. Trả tiền về khoản nộp để gạch cho hóa đơn khác. <b>Nếu nghi file Payment xuất thiếu, hãy nạp lại file đủ trước, đừng trả tiền ở đây.</b></p>
+{% if rows %}<form method="post"><div class="card"><button>Trả tiền các dòng đã tích về khoản nộp</button> <span class="muted">Tổng: <b>{{rows|sum(attribute='excess')|m}}</b> · {{rows|length}} dòng</span></div>
+<table data-pgmin="200"><tr><th><input type="checkbox" onclick="document.querySelectorAll('.ck').forEach(c=>{if(!c.closest('tr').classList.contains('pghide'))c.checked=this.checked})"></th><th>Số HĐ</th><th>Tình trạng</th><th>Ngày gạch nợ</th><th>Tài khoản</th><th>Khách hàng</th><th class="n">Giá trị HĐ hiện tại</th><th class="n">Đã gạch</th><th class="n">Cần trả lại</th><th>Khoản nộp</th></tr>
+{% for r in rows %}<tr><td><input type="checkbox" class="ck" name="k" value="{{r.deposit_id}}|{{r.invoice_no}}"></td><td>{{r.invoice_no}}</td>
+<td>{% if r.kind=='GONE' %}<span class="bad">Không còn trong file (đã hủy?)</span>{% else %}<span style="color:var(--warn)">Đã giảm tiền</span>{% endif %}</td>
+<td>{{r.pay_date or ''}}</td><td>{{r.subscriber or ''}}</td><td>{{r.customer or ''}}</td><td class="n">{{r.inv|m}}</td><td class="n">{{r.amount|m}}</td><td class="n bad">{{r.excess|m}}</td>
+<td>{{r.dep_date}} · {{r.branch_code}} · {{r.bank}} · {{r.dep_amount|m}}</td></tr>{% endfor %}</table></form>
+{% else %}<div class="card ok">✓ Không có hóa đơn nào bị hủy mà còn giữ tiền.</div>{% endif %}
+{% endblock %}

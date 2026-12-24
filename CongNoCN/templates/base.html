@@ -61,6 +61,9 @@ details>summary{cursor:pointer}
 .kpi .card b{color:var(--g900)}
 table.noag .ag{display:none}
 tr.pghide{display:none!important}
+#undobar{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;z-index:300;background:var(--g900);color:#fff;border-radius:10px;padding:10px 14px;display:none;gap:14px;align-items:center;box-shadow:0 12px 32px rgba(10,13,18,.3);max-width:80vw}
+#undobar button{background:#fff;color:var(--g900);border:none;padding:5px 12px}#undobar .x{background:none;color:var(--g400);padding:4px;box-shadow:none}
+#dirtybar{position:fixed;right:24px;bottom:22px;z-index:250;background:var(--warn50);border:1px solid #FEC84B;color:var(--warn);border-radius:10px;padding:10px 14px;display:none;gap:12px;align-items:center;box-shadow:var(--shadow-md);font-weight:600}
 main table th.sortable{cursor:pointer;user-select:none}main table th.sortable:hover{color:var(--brand700)}
 main table th .sar{font-size:10px;color:var(--g400);margin-left:3px}main table th.sorted .sar{color:var(--brand)}
 main table td{cursor:default}
@@ -78,13 +81,14 @@ tr.erp td{background:var(--g50)!important}
 <a href="/nop-tien" class="{{'on' if request.path.startswith('/nop-tien')}}">💵 Nhập tiền nộp</a>
 <a href="/nhac-no" class="{{'on' if request.path.startswith('/nhac-no')}}">🔔 Nhắc nộp tiền</a>
 <a href="/chua-lap-hd" class="{{'on' if request.path.startswith('/chua-lap-hd')}}">🧾 Nhắc lập HĐ</a>
-<div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/tuan-thu') or (request.path=='/nop-hom-nay') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path=='/hd-chua-gach') or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
+<div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/tuan-thu') or (request.path=='/nop-hom-nay') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path in ('/hd-chua-gach','/hd-huy')) or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
 <a href="/nop-hom-nay" class="{{'on' if request.path=='/nop-hom-nay'}}">Kiểm tra nộp tiền hôm nay (BCCS)</a>
 <a href="/tuan-thu" class="{{'on' if request.path=='/tuan-thu'}}">Tuân thủ nộp tiền BCCS</a>
 <a href="/bao-cao-erp" class="{{'on' if request.path=='/bao-cao-erp'}}">Báo cáo ERP</a>
 <a href="/bao-cao?service=BCCS" class="{{'on' if request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS'}}">Báo cáo BCCS</a>
 <a href="/bao-cao?service=PAYMENT" class="{{'on' if request.path=='/bao-cao' and request.args.get('service')=='PAYMENT'}}">Báo cáo Payment</a>
 <a href="/cuoc-ton" class="{{'on' if request.path=='/cuoc-ton'}}">Payment theo HĐ</a>
+<a href="/hd-huy" class="{{'on' if request.path=='/hd-huy'}}">HĐ hủy còn giữ tiền</a>
 <a href="/hd-chua-gach" class="{{'on' if request.path=='/hd-chua-gach'}}">HĐ Payment gạch 1 phần / chưa gạch</a>
 <a href="/so-chi-tiet" class="{{'on' if request.path=='/so-chi-tiet'}}">Sổ chi tiết CN</a>
 <a href="/doi-chieu" class="{{'on' if request.path=='/doi-chieu'}}">Đối chiếu NH</a>
@@ -94,11 +98,13 @@ tr.erp td{background:var(--g50)!important}
 <a href="/sao-ke" class="{{'on' if request.path=='/sao-ke'}}">Sao kê NH</a>
 <a href="/kiem-tra-import" class="{{'on' if request.path=='/kiem-tra-import'}}">🔍 Kiểm tra sai lệch import</a>
 </div></div>
-<div class="dd {{'on' if (request.path=='/chi-nhanh') or (request.path=='/erp') or (request.path=='/ngay-le') or (request.path=='/mapping/PAYMENT') or (request.path=='/mapping/BCCS')}}"><span class="ddh" tabindex="0">⚙️ Cấu hình ▾</span><div class="ddm">
+<div class="dd {{'on' if (request.path in ('/chi-nhanh','/sao-luu','/nhat-ky')) or (request.path=='/erp') or (request.path=='/ngay-le') or (request.path=='/mapping/PAYMENT') or (request.path=='/mapping/BCCS')}}"><span class="ddh" tabindex="0">⚙️ Cấu hình ▾</span><div class="ddm">
 <a href="/chi-nhanh" class="{{'on' if request.path=='/chi-nhanh'}}">Chi nhánh / Số dư đầu</a>
 <a href="/erp" class="{{'on' if request.path=='/erp'}}">Đối tượng ERP</a>
 <a href="/ngay-le" class="{{'on' if request.path=='/ngay-le'}}">Lịch nghỉ / ngày lễ</a>
 <a href="/mapping/PAYMENT" class="{{'on' if request.path=='/mapping/PAYMENT'}}">Mapping Payment</a>
+<a href="/nhat-ky" class="{{'on' if request.path=='/nhat-ky'}}">↩ Nhật ký / Hoàn tác</a>
+<a href="/sao-luu" class="{{'on' if request.path=='/sao-luu'}}">💾 Sao lưu / Khóa sổ</a>
 <a href="/mapping/BCCS" class="{{'on' if request.path=='/mapping/BCCS'}}">NV BCCS (tham khảo)</a>
 </div></div>
 <span style="margin-left:auto;padding:12px 6px;color:#fff">🌐 <a href="/lang/en" style="display:inline;padding:4px;{{ 'font-weight:bold;text-decoration:underline' if LANG!='vi' }}">EN</a> | <a href="/lang/vi" style="display:inline;padding:4px;{{ 'font-weight:bold;text-decoration:underline' if LANG=='vi' }}">VI</a></span>
@@ -198,5 +204,29 @@ document.addEventListener('submit',function(e){var f=e.target;if((f.method||'').
  if(!confirm('Bạn chắc chắn muốn thực hiện: '+(lbl||'Lưu')+(fn?'\n'+fn:'')+' ?')){e.preventDefault();e.stopImmediatePropagation();}},true);
 /* select tự gửi form (onchange submit) không qua sự kiện submit: bọc lại */
 (function(){var o=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.submit=function(){if((this.method||'').toLowerCase()==='post'&&!this.hasAttribute('data-noconfirm')&&!confirm('Bạn chắc chắn muốn lưu thay đổi này?'))return;return o.call(this);};})();
+</script>
+<div id="undobar"><span id="undot"></span><form method="post" action="/hoan-tac" data-noconfirm><input type="hidden" name="op"><button>↩ Hoàn tác</button></form><button type="button" class="x" onclick="this.parentNode.style.display='none'">✕</button></div>
+<div id="dirtybar"><span><span id="dirtyn"></span> ô chưa lưu</span><button type="button">Lưu ngay</button></div>
+<script>
+/* Thanh "Hoàn tác" sau mỗi thao tác ghi: lấy từ header X-Op (fetch) hoặc từ trang trước (form). */
+(function(){var bar=document.getElementById('undobar'),tm;
+function show(op,t,ms){bar.querySelector('[name=op]').value=op;document.getElementById('undot').textContent=t;bar.style.display='flex';clearTimeout(tm);tm=setTimeout(function(){bar.style.display='none'},ms||15000);}
+var of=window.fetch;window.fetch=function(){return of.apply(this,arguments).then(function(r){var h=r.headers.get('X-Op');if(h){var i=h.indexOf('|'),t=decodeURIComponent(h.slice(i+1));show(h.slice(0,i),t);
+ sessionStorage.setItem('undo',JSON.stringify([h.slice(0,i),t,Date.now()]));}return r;});};
+var U={{UNDO|tojson}};if(U)show(U[0],U[1]);
+else{try{var s=JSON.parse(sessionStorage.getItem('undo')||'null');if(s&&Date.now()-s[2]<3000)show(s[0],s[1]);}catch(e){}}
+sessionStorage.removeItem('undo');})();
+/* Form có data-dirty: đếm ô đã sửa, nhắc lưu, hỏi trước khi rời trang. */
+(function(){var fs=document.querySelectorAll('form[data-dirty]');if(!fs.length)return;var ok=false,bar=document.getElementById('dirtybar');
+function changed(e){if(e.type=='hidden'||!e.name)return false;if(e.tagName=='SELECT'){var d=Array.prototype.findIndex.call(e.options,function(o){return o.defaultSelected});return e.selectedIndex!=(d<0?0:d);}
+ if(e.type=='checkbox'||e.type=='radio')return e.checked!=e.defaultChecked;return e.value!=e.defaultValue;}
+function count(){var n=0;fs.forEach(function(f){Array.prototype.forEach.call(f.elements,function(e){if(changed(e))n++})});return n;}
+function upd(){var n=count();document.getElementById('dirtyn').textContent=n;bar.style.display=n?'flex':'none';}
+fs.forEach(function(f){f.addEventListener('input',upd);f.addEventListener('change',upd);f.addEventListener('submit',function(e){setTimeout(function(){if(!e.defaultPrevented)ok=true;},0);});});
+bar.querySelector('button').onclick=function(){var f=Array.prototype.find.call(fs,function(f){return Array.prototype.some.call(f.elements,changed)});if(f)f.requestSubmit(f.querySelector('button:not([type=button])'));};
+window.addEventListener('beforeunload',function(e){if(!ok&&count()){e.preventDefault();e.returnValue='';}});
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.target||/^#/.test(a.getAttribute('href'))||!count())return;
+ if(confirm(count()+' ô chưa lưu. Rời trang và BỎ các thay đổi này?'))ok=true;else{e.preventDefault();e.stopPropagation();}},true);
+window.addEventListener('pageshow',upd);})();
 </script>
 </body></html>

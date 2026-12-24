@@ -68,7 +68,7 @@ def _lookup(con, v):
         txs = con.execute("SELECT t.tx_date, a.bank, t.account_no, t.credit, t.debit, t.description FROM bank_tx t "
                           "JOIN bank_accounts a ON a.account_no=t.account_no WHERE abs(t.credit-?)<0.005 OR abs(t.debit-?)<0.005 "
                           "ORDER BY t.tx_date DESC LIMIT ?", (n, n, LIM)).fetchall()
-        invs = con.execute("SELECT pay_date, invoice_no, contract, customer, amount FROM payment_rev WHERE abs(amount-?)<0.005 "
+        invs = con.execute("SELECT pay_date, invoice_no, subscriber, customer, amount FROM payment_rev WHERE abs(amount-?)<0.005 "
                            "ORDER BY pay_date DESC LIMIT ?", (n, LIM)).fetchall()
         if deps:
             out.append({"title": f"Khoản nộp số tiền {n:,.2f}", "head": ["Ngày", "Đơn vị", "NH", "DV", "Ghi chú"],
@@ -131,7 +131,7 @@ def _lookup(con, v):
                             "WHERE pm.invoice_no=?", (v,)).fetchall()
         brc = con.execute("SELECT branch_code FROM staff_map WHERE source='PAYMENT' AND staff_code=?", (r["staff_code"],)).fetchone()
         out.append({"title": f"Hóa đơn {v}",
-                    "rows": [["Ngày gạch nợ", r["pay_date"]], ["Tài khoản", r["contract"] or ""], ["Thuê bao", r["subscriber"] or ""],
+                    "rows": [["Ngày gạch nợ", r["pay_date"]], ["Tài khoản", r["subscriber"] or ""], ["Hợp đồng", r["contract"] or ""],
                              ["Khách hàng", r["customer"] or ""], ["Dịch vụ", r["service"] or ""], ["Nhân viên", f"{r['staff_code']} {r['staff_name'] or ''}"],
                              ["Số tiền", f"{r['amount']:,.2f}"],
                              ["Đã thanh toán", f"{sum(x[0] for x in alloc):,.2f}"]] +
@@ -142,7 +142,7 @@ def _lookup(con, v):
     rs = con.execute("SELECT * FROM payment_rev WHERE contract=? OR subscriber=? ORDER BY pay_date DESC", (v, v)).fetchall()
     if rs:
         brc = con.execute("SELECT branch_code FROM staff_map WHERE source='PAYMENT' AND staff_code=?", (rs[0]["staff_code"],)).fetchone()
-        out.append({"title": f"Tài khoản / thuê bao {v} – {rs[0]['customer'] or ''}", "head": ["Ngày gạch nợ", "Số HĐ", "DV", "NV", "Số tiền"],
+        out.append({"title": f"Tài khoản / hợp đồng {v} – {rs[0]['customer'] or ''}", "head": ["Ngày gạch nợ", "Số HĐ", "DV", "NV", "Số tiền"],
                     "rows": [[r["pay_date"], r["invoice_no"], r["service"], r["staff_code"], f"{r['amount']:,.2f}"] for r in rs[:LIM]],
                     "foot": f"{len(rs)} hóa đơn · tổng {sum(r['amount'] for r in rs):,.2f}",
                     "links": [["Mở trong Payment theo hóa đơn", _u("/cuoc-ton", branch=brc[0] if brc else "", q=v, paid=1)]]})
