@@ -201,6 +201,8 @@ def init_db():
                     mode TEXT NOT NULL DEFAULT 'new', PRIMARY KEY(invoice_no, deposit_id));
                 INSERT INTO pay_match(invoice_no, deposit_id, amount, mode) SELECT invoice_no, deposit_id, amount, 'new' FROM pay_match_old;
                 DROP TABLE pay_match_old;""")
+        import thugach
+        thugach.migrate(con)
         dcols = [r[1] for r in con.execute("PRAGMA table_info(deposits)")]
         if "pend_note" not in dcols:      # ghi chú phần tiền Payment chưa gạch (vd: KH chưa nghiệm thu)
             con.execute("ALTER TABLE deposits ADD COLUMN pend_note TEXT")

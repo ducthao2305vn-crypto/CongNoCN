@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block body %}
+<style>.stk{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--g100);min-width:150px}.stk i{display:block}
+.c_auto{background:#067647}.c_tay{background:#155EEF}.c_wait{background:#F79009}.c_rest{background:#D92D20}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.bdg{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap}.b_auto{background:var(--ok50);color:#067647}.b_tay{background:#EFF4FF;color:#155EEF}
+.kp{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}.kp .card{margin:0;padding:12px 16px;min-width:165px}.kp b{font-size:20px;display:block}</style>
+{% macro bar(r) %}{% if r.amount>0 %}<div class="stk">{% for k in ('auto','tay','wait','rest') %}{% if r[k]>0.005 %}<i class="c_{{k}}" style="width:{{ (100*r[k]/r.amount)|round(2) }}%"></i>{% endif %}{% endfor %}</div>{% endif %}{% endmacro %}
+{% macro nums(r) %}<td class="n"><b>{{r.amount|m}}</b></td><td class="n">{{r.auto|m}}{% if r.n_auto %} <span class="muted">({{r.n_auto}})</span>{% endif %}</td><td class="n">{{r.tay|m}}{% if r.n_tay %} <span class="muted">({{r.n_tay}})</span>{% endif %}</td><td class="n">{{r.wait|m}}</td><td class="n {{'bad' if r.rest>0.005}}">{{r.rest|m}}</td><td>{{bar(r)}}</td>{% endmacro %}
+{% macro heads() %}<th class="n">Tiền thu</th><th class="n">Tự gạch (HĐ)</th><th class="n">Gạch tay (HĐ)</th><th class="n">Chờ HĐ</th><th class="n">Chưa gạch</th><th>Tỷ lệ</th>{% endmacro %}
+<h2>Báo cáo thu và gạch nợ (Payment)</h2>
+<form class="inline card"><input type="hidden" name="view" value="{{view}}">
+<label>Từ ngày<input type="date" name="d1" value="{{d1}}"></label><label>Đến ngày<input type="date" name="d2" value="{{d2}}"></label>
+<label>Đơn vị (ERP)<select name="unit"><option value="">Tất cả</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
+{% if view=='inv' %}<label>Cách gạch<select name="src"><option value="">Tất cả</option><option value="auto" {{'selected' if src=='auto'}}>App tự gạch</option><option value="tay" {{'selected' if src=='tay'}}>Gạch tay</option></select></label>
+<label>Lọc ngày theo<select name="by"><option value="dep">Ngày thu</option><option value="at" {{'selected' if by=='at'}}>Ngày gạch</option></select></label>
+<label>Tìm HĐ / account / khách / người gạch<input name="q" value="{{q}}"></label>{% endif %}
+<button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form>
+<div class="kp"><div class="card"><span class="muted">Tiền thu ({{tot.n}} khoản)</span><b>{{tot.amount|m}}</b></div>
+<div class="card"><span class="muted"><i class="dot c_auto"></i>App tự gạch ({{tot.n_auto}} hóa đơn)</span><b>{{tot.auto|m}}</b></div>
+<div class="card"><span class="muted"><i class="dot c_tay"></i>Gạch tay ({{tot.n_tay}} hóa đơn)</span><b>{{tot.tay|m}}</b></div>
+<div class="card"><span class="muted"><i class="dot c_wait"></i>Khách nộp trước, chờ HĐ</span><b>{{tot.wait|m}}</b></div>
+<div class="card"><span class="muted"><i class="dot c_rest"></i>Chưa gạch vào HĐ</span><b>{{tot.rest|m}}</b></div></div>
+<div class="tabs inline" style="margin-bottom:12px">{% for k,v in [('unit','Theo đơn vị'),('day','Theo ngày thu'),('dep','Theo khoản thu'),('inv','Chi tiết hóa đơn đã gạch')] %}<a href="{{url(view=k)}}" class="{{'on' if view==k}}" style="text-decoration:none">{{v}}</a>{% endfor %}</div>
+{% if view in ('unit','day') %}
+<table><tr><th>{{ 'Đơn vị' if view=='unit' else 'Ngày thu' }}</th><th class="n">Số khoản</th>{{heads()}}<th></th></tr>
+{% for r in rows %}<tr><td><b>{{r.key}}</b>{% if r.name %} - {{r.name}}{% endif %}</td><td class="n">{{r.n}}</td>{{nums(r)}}<td><a href="{{ url(view='dep',unit=r.key) if view=='unit' else url(view='dep',d1=r.key,d2=r.key) }}">chi tiết</a></td></tr>{% endfor %}
+<tr class="tot"><td>Tổng</td><td class="n">{{tot.n}}</td>{{nums(tot)}}<td></td></tr></table>
+{% elif view=='dep' %}
+<table><tr><th>Ngày thu</th><th>Đơn vị</th><th>Ngân hàng</th>{{heads()}}<th>Ghi chú</th><th></th></tr>
+{% for r in rows %}<tr><td>{{r.dep_date}}</td><td>{{r.unit}} - {{r.uname}}</td><td>{{r.bank}}</td>{{nums(r)}}<td>{{r.note or ''}}{% if r.wait>0.005 %}<div class="muted">⏳ chờ HĐ: {{r.accs}}</div>{% endif %}{% if r.pend_note %}<div class="muted">📝 {{r.pend_note}}</div>{% endif %}</td>
+<td><a class="btn g" style="padding:4px 10px" href="/nop-tien?d1={{r.dep_date}}&d2={{r.dep_date}}&f_service=PAYMENT&gach={{r.id}}">Gạch HĐ</a></td></tr>{% endfor %}
+<tr class="tot"><td colspan="3">Tổng</td>{{nums(tot)}}<td colspan="2"></td></tr></table>
+{% else %}
+<p>{{rows|length}} lần gạch – <b>{{rows|sum(attribute='amount')|m}}</b> · <span class="bdg b_auto">Tự động</span> {{rows|selectattr('src','eq','auto')|sum(attribute='amount')|m}} · <span class="bdg b_tay">Gạch tay</span> {{rows|selectattr('src','eq','tay')|sum(attribute='amount')|m}}</p>
+<table><tr><th>Ngày thu</th><th>Đơn vị</th><th>Ngân hàng</th><th class="n">Khoản thu</th><th>Cách gạch</th><th>Người gạch</th><th>Lúc gạch</th><th>Số HĐ</th><th>Ngày gạch nợ</th><th>Account</th><th>Khách hàng</th><th class="n">Giá trị HĐ</th><th class="n">Đã gạch</th></tr>
+{% for r in rows %}<tr><td>{{r.dep_date}}</td><td>{{r.unit}}</td><td>{{r.bank}}</td><td class="n">{{r.dep_amount|m}}</td><td><span class="bdg b_{{r.src}}">{{ 'Tự động' if r.src=='auto' else 'Gạch tay' }}</span></td><td>{{r.by_user or ''}}</td><td>{{(r.at or '')[:16]}}</td><td>{{r.invoice_no}}</td><td>{{r.pay_date or ''}}</td><td>{{r.subscriber}}</td><td>{{r.customer}}</td><td class="n">{% if r.inv_amount is none %}<span class="bad">đã hủy</span>{% else %}{{r.inv_amount|m}}{% endif %}</td><td class="n"><b>{{r.amount|m}}</b></td></tr>{% endfor %}
+<tr class="tot"><td colspan="12">Tổng</td><td class="n">{{rows|sum(attribute='amount')|m}}</td></tr></table>
+{% endif %}
+<p class="muted">Tiền thu = Tự gạch + Gạch tay + Chờ HĐ + Chưa gạch. "Chưa gạch": chưa gắn vào hóa đơn cụ thể; phần nộp chung vẫn được trừ vào nợ cũ nhất của chi nhánh. Người gạch và lúc gạch chỉ có từ bản 1.47. Với dòng tự động, người gạch là người nạp file hoặc lưu account.</p>
+{% endblock %}

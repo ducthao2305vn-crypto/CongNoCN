@@ -34,6 +34,9 @@ jobs:
       - name: Kiểm tra khách nộp trước, tự gạch khi có hóa đơn
         env: { PYTHONUTF8: "1" }
         run: python tests/test_chohd.py
+      - name: Kiểm tra báo cáo thu và gạch nợ
+        env: { PYTHONUTF8: "1" }
+        run: python tests/test_thugach.py
       - name: EXE 1 file (portable)
         working-directory: CongNoCN
         run: pyinstaller --noconfirm --onefile --windowed --name CongNoCN-Portable --add-data "templates;templates" --add-data "fonts;fonts" desktop.py

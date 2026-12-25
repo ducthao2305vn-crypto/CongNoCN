@@ -127,7 +127,7 @@ def _lookup(con, v):
 
     # hóa đơn / tài khoản khách hàng
     for r in con.execute("SELECT * FROM payment_rev WHERE invoice_no=? LIMIT 3", (v,)).fetchall():
-        alloc = con.execute("SELECT pm.amount, pm.mode, d.dep_date, d.bank, d.branch_code FROM pay_match pm JOIN deposits d ON d.id=pm.deposit_id "
+        alloc = con.execute("SELECT pm.amount, pm.src, d.dep_date, d.bank, d.branch_code, pm.by_user, pm.at FROM pay_match pm JOIN deposits d ON d.id=pm.deposit_id "
                             "WHERE pm.invoice_no=?", (v,)).fetchall()
         brc = con.execute("SELECT branch_code FROM staff_map WHERE source='PAYMENT' AND staff_code=?", (r["staff_code"],)).fetchone()
         out.append({"title": f"Hóa đơn {v}",
@@ -135,7 +135,7 @@ def _lookup(con, v):
                              ["Khách hàng", r["customer"] or ""], ["Dịch vụ", r["service"] or ""], ["Nhân viên", f"{r['staff_code']} {r['staff_name'] or ''}"],
                              ["Số tiền", f"{r['amount']:,.2f}"],
                              ["Đã thanh toán", f"{sum(x[0] for x in alloc):,.2f}"]] +
-                            [[f"↳ Khoản nộp {x[2]}", f"{x[0]:,.2f} · {x[3]} · {x[4]}"] for x in alloc],
+                            [[f"↳ Khoản nộp {x[2]}", f"{x[0]:,.2f} · {x[3]} · {x[4]} · " + ("Tự động" if x[1] == "auto" else "Gạch tay") + (f" · {x[5]} {x[6][:16]}" if x[6] else "")] for x in alloc],
                     "links": [["Mở trong Payment theo hóa đơn", _u("/cuoc-ton", branch=brc[0] if brc else "", q=v, paid=1)]]})
     if out:
         return out

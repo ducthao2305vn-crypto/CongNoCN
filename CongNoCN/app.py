@@ -20,6 +20,7 @@ import importers
 import ledger
 import mang
 import safety
+import thugach
 
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 app = Flask(__name__, template_folder=os.path.join(BASE, "templates"))
@@ -417,7 +418,7 @@ def _parse_time(v):
 
 
 def _dep_row(con, i):
-    r = con.execute("SELECT d.*, (SELECT GROUP_CONCAT(w.account||CASE WHEN w.amount IS NULL THEN '' ELSE '='||printf('%.2f',w.amount) END,'; ') FROM dep_wait w WHERE w.deposit_id=d.id) wait, (SELECT COALESCE(SUM(pm.amount),0) FROM pay_match pm WHERE pm.deposit_id=d.id) applied, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id) n_inv, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
+    r = con.execute("SELECT d.*, (SELECT GROUP_CONCAT(w.account||CASE WHEN w.amount IS NULL THEN '' ELSE '='||printf('%.2f',w.amount) END,'; ') FROM dep_wait w WHERE w.deposit_id=d.id) wait, (SELECT COALESCE(SUM(pm.amount),0) FROM pay_match pm WHERE pm.deposit_id=d.id) applied, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id) n_inv, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id AND pm.src='auto') n_auto, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
                     "t.tx_date m_date, t.account_no m_acc, t.description m_desc FROM deposits d "
                     "LEFT JOIN branches b ON b.code=d.branch_code LEFT JOIN erp_objects e ON e.code=b.erp_code "
                     "LEFT JOIN dep_match m ON m.deposit_id=d.id LEFT JOIN bank_tx t ON t.id=m.tx_id "
@@ -514,7 +515,7 @@ def deposits():
             d2 = a.get("d2") or today()
         import bank
         bank.auto_match(con)
-        sql = ("SELECT d.*, (SELECT GROUP_CONCAT(w.account||CASE WHEN w.amount IS NULL THEN '' ELSE '='||printf('%.2f',w.amount) END,'; ') FROM dep_wait w WHERE w.deposit_id=d.id) wait, (SELECT COALESCE(SUM(pm.amount),0) FROM pay_match pm WHERE pm.deposit_id=d.id) applied, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id) n_inv, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
+        sql = ("SELECT d.*, (SELECT GROUP_CONCAT(w.account||CASE WHEN w.amount IS NULL THEN '' ELSE '='||printf('%.2f',w.amount) END,'; ') FROM dep_wait w WHERE w.deposit_id=d.id) wait, (SELECT COALESCE(SUM(pm.amount),0) FROM pay_match pm WHERE pm.deposit_id=d.id) applied, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id) n_inv, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id AND pm.src='auto') n_auto, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
                "t.tx_date m_date, t.account_no m_acc, t.description m_desc FROM deposits d "
                "LEFT JOIN branches b ON b.code=d.branch_code LEFT JOIN erp_objects e ON e.code=b.erp_code "
                "LEFT JOIN dep_match m ON m.deposit_id=d.id LEFT JOIN bank_tx t ON t.id=m.tx_id "
@@ -1227,9 +1228,7 @@ def _alloc_deposit(con, dep, inv_nos, keep_order=True):
             break
         x = round(min(remain, r["left"]), 2)
         partial = x < r["left"] - 0.005
-        con.execute("INSERT INTO pay_match(invoice_no,deposit_id,amount,mode) VALUES(?,?,?,'alloc') "
-                    "ON CONFLICT(invoice_no,deposit_id) DO UPDATE SET amount=amount+excluded.amount",
-                    (r["invoice_no"], dep["id"], x))
+        thugach.add(con, r["invoice_no"], dep["id"], x, "alloc", "tay")
         remain -= x
         used += x
         n += 1
@@ -1247,7 +1246,7 @@ def _dep_state(con, dep_id):
                               "address", "amount", "left")}
            for r in rows if r["left"] > 0.005]             # HĐ đã trả hết: không cho chọn lại
     done = [dict(r) for r in con.execute(
-        "SELECT m.invoice_no, m.amount, p.customer, p.contract, p.pay_date, p.amount inv_amount FROM pay_match m "
+        "SELECT m.invoice_no, m.amount, COALESCE(m.src,'tay') src, m.at, m.by_user, p.subscriber, p.customer, p.contract, p.pay_date, p.amount inv_amount FROM pay_match m "
         "LEFT JOIN payment_rev p ON p.invoice_no=m.invoice_no WHERE m.deposit_id=? ORDER BY p.pay_date", (dep_id,))]
     d["wait"] = chohd.text(con, dep_id)
     return {"dep": d, "invoices": inv, "done": done}
@@ -1313,6 +1312,40 @@ def api_pay_dep_wait(dep_id):
     return {"msg": msg, **st}
 
 
+@app.get("/thu-gach-no")
+def collect_report():
+    """Báo cáo thu và gạch nợ Payment: tự gạch / gạch tay / chờ hóa đơn / chưa gạch."""
+    a = request.args
+    d1, d2 = a.get("d1") or date.today().replace(day=1).isoformat(), a.get("d2") or today()
+    if d1 > d2:
+        d1, d2 = d2, d1
+    view = a.get("view") if a.get("view") in ("unit", "day", "dep", "inv") else "unit"
+    unit, src, by, q = a.get("unit", ""), a.get("src", ""), a.get("by", "dep"), a.get("q", "").strip()
+    with db.connect() as con:
+        deps = thugach.deposits(con, d1, d2, unit)
+        inv = thugach.invoices(con, d1, d2, unit, src, by, q) if view == "inv" or a.get("xlsx") else []
+        units = ledger.erp_options(con)
+    tot = thugach.total(deps)
+    by_unit, by_day = thugach.group(deps, "unit", "uname"), thugach.group(deps, "dep_date")
+    if a.get("xlsx"):
+        h = ["Tiền thu", "Tự gạch", "Số HĐ tự gạch", "Gạch tay", "Số HĐ gạch tay", "Chờ HĐ", "Chưa gạch"]
+        n = lambda r: [float(r["amount"]), float(r["auto"]), r["n_auto"], float(r["tay"]), r["n_tay"], float(r["wait"]), float(r["rest"])]
+        ky = f" - {d1} → {d2}" + (f" - {unit}" if unit else "")
+        return xlsx(f"ThuGachNo_{d1}_{d2}.xlsx", "THU VÀ GẠCH NỢ PAYMENT THEO ĐƠN VỊ" + ky, ["Đơn vị", "Tên đơn vị", "Số khoản"] + h,
+                    [[r["key"], r["name"], r["n"]] + n(r) for r in by_unit] + [["Tổng", "", tot["n"]] + n(tot)], sheet="Theo đơn vị", more=[
+                        ("Theo ngày thu", "THU VÀ GẠCH NỢ PAYMENT THEO NGÀY" + ky, ["Ngày thu", "Số khoản"] + h, [[r["key"], r["n"]] + n(r) for r in by_day] + [["Tổng", tot["n"]] + n(tot)]),
+                        ("Theo khoản thu", "TỪNG KHOẢN THU PAYMENT" + ky, ["Ngày thu", "Đơn vị", "Tên đơn vị", "Ngân hàng"] + h + ["Account chờ HĐ", "Ghi chú"],
+                         [[r["dep_date"], r["unit"], r["uname"], r["bank"]] + n(r) + [r["accs"] or "", " | ".join(x for x in (r["note"], r["pend_note"]) if x)] for r in deps]),
+                        ("Chi tiết HĐ đã gạch", "HÓA ĐƠN ĐÃ GẠCH" + ky, ["Ngày thu", "Đơn vị", "Ngân hàng", "Khoản thu", "Cách gạch", "Người gạch", "Lúc gạch", "Số HĐ", "Ngày gạch nợ",
+                                                                         "Account", "Hợp đồng", "Khách hàng", "Giá trị HĐ", "Đã gạch"],
+                         [[r["dep_date"], r["unit"], r["bank"], float(r["dep_amount"]), "Tự động" if r["src"] == "auto" else "Gạch tay", r["by_user"] or "", r["at"] or "", r["invoice_no"],
+                           r["pay_date"] or "", r["subscriber"], r["contract"], r["customer"], None if r["inv_amount"] is None else float(r["inv_amount"]), float(r["amount"])] for r in inv])])
+    keep = {k: v for k, v in dict(d1=d1, d2=d2, unit=unit, src=src, by=by, q=q).items() if v}
+    return render_template("thugach.html", d1=d1, d2=d2, view=view, unit=unit, src=src, by=by, q=q, units=units, tot=tot,
+                           rows={"unit": by_unit, "day": by_day, "dep": deps, "inv": inv}[view],
+                           url=lambda **k: url_for("collect_report", **{**keep, **k}))
+
+
 @app.get("/cho-hoa-don")
 def prepaid_view():
     with db.connect() as con:
@@ -1373,8 +1406,7 @@ def payment_mark():
         cur = con.execute("INSERT INTO deposits(dep_date,branch_code,amount,bank,service,note) VALUES(?,?,?,?,'PAYMENT',?)",
                           (f["dep_date"], f["branch"], amt, f["bank"], note))
         for r in pick:
-            con.execute("INSERT INTO pay_match(invoice_no,deposit_id,amount,mode) VALUES(?,?,?,'new')",
-                        (r["invoice_no"], cur.lastrowid, r["left"]))
+            thugach.add(con, r["invoice_no"], cur.lastrowid, r["left"], "new", "tay")
     flash(f"Đã ghi nhận khách chuyển khoản {amt:,.2f} cho {len(pick)} hóa đơn", "ok")
     return redirect(back)
 
@@ -2246,30 +2278,36 @@ def news():
     return {"user": r["user"], "action": r["action"]} if r else {}
 
 
-def xlsx(fname, title, head, data):
+def xlsx(fname, title, head, data, sheet=None, more=()):
+    """1 bảng = 1 sheet; more = [(tên sheet, tiêu đề, cột, dữ liệu)] cho các sheet tiếp theo."""
     import openpyxl
     from openpyxl.styles import Font
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for sheet, title, head, data in [(sheet, title, head, data), *more]:
+        if lang() == "en":
+            import i18n
+            title, head = i18n.tr(title), [i18n.tr_cell(h) for h in head]
+            data = [[i18n.tr_cell(c) for c in r] for r in data]
+            sheet = i18n.tr_cell(sheet) if sheet else sheet
+        ws = wb.create_sheet((sheet or "Sheet")[:31])
+        ws.append([title])
+        ws["A1"].font = Font(bold=True, size=13)
+        ws.append([])
+        ws.append(head)
+        for c in ws[3]:
+            c.font = Font(bold=True)
+        for r in data:
+            ws.append(r)
+        for row in ws.iter_rows(min_row=4):
+            for c in row:
+                if isinstance(c.value, float):
+                    c.number_format = "#,##0.00"
+        for i, _ in enumerate(head, 1):
+            ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = 16
     if lang() == "en":
         import i18n
-        title, head = i18n.tr(title), [i18n.tr_cell(h) for h in head]
-        data = [[i18n.tr_cell(c) for c in r] for r in data]
         fname = i18n.tr(fname)
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.append([title])
-    ws["A1"].font = Font(bold=True, size=13)
-    ws.append([])
-    ws.append(head)
-    for c in ws[3]:
-        c.font = Font(bold=True)
-    for r in data:
-        ws.append(r)
-    for row in ws.iter_rows(min_row=4):
-        for c in row:
-            if isinstance(c.value, float):
-                c.number_format = "#,##0.00"
-    for i, _ in enumerate(head, 1):
-        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = 16
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)

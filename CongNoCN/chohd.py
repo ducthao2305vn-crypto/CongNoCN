@@ -8,6 +8,7 @@ import re
 from datetime import date
 
 import ledger
+import thugach
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS dep_wait(
@@ -118,9 +119,7 @@ def auto(con):
             return done
         w, i = hit
         con.execute("UPDATE deposits SET reserved=1 WHERE id=? AND reserved=0", (w["deposit_id"],))
-        con.execute("INSERT INTO pay_match(invoice_no,deposit_id,amount,mode) VALUES(?,?,?,'alloc') "
-                    "ON CONFLICT(invoice_no,deposit_id) DO UPDATE SET amount=amount+excluded.amount",
-                    (i["invoice_no"], w["deposit_id"], round(min(i["left"], w["avail"]), 2)))
+        thugach.add(con, i["invoice_no"], w["deposit_id"], round(min(i["left"], w["avail"]), 2), "alloc", "auto")
         done.append((w["deposit_id"], w["account"], i["invoice_no"], round(min(i["left"], w["avail"]), 2)))
 
 

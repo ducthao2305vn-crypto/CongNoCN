@@ -223,7 +223,7 @@ def payment_alloc(con, branch, asof):
     inv = [dict(r) for r in con.execute(
         f"SELECT r.*, (SELECT SUM(m.amount) FROM pay_match m JOIN deposits d ON d.id=m.deposit_id "
         "  WHERE m.invoice_no=r.invoice_no AND d.dep_date<=?) m_amt, "
-        "(SELECT GROUP_CONCAT('CK '||d.dep_date||' '||d.bank||' '||printf('%.2f',m.amount), '; ') FROM pay_match m "
+        "(SELECT GROUP_CONCAT('CK '||d.dep_date||' '||d.bank||' '||printf('%.2f',m.amount)||CASE WHEN m.src='auto' THEN ' (tự gạch)' ELSE ' (gạch tay)' END, '; ') FROM pay_match m "
         "  JOIN deposits d ON d.id=m.deposit_id WHERE m.invoice_no=r.invoice_no AND d.dep_date<=?) m_info, "
         "(SELECT COUNT(*) FROM pay_match m WHERE m.invoice_no=r.invoice_no) m_dep "
         f"FROM payment_rev r WHERE r.pay_date<=? AND {expr}=? ORDER BY r.pay_date, r.id", (asof, asof, asof, branch))]

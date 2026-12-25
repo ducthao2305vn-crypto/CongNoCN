@@ -615,6 +615,15 @@ EN = {
     "chưa mapping chi nhánh": "not mapped to a branch", "Chờ quá 30 ngày – kiểm tra account có gõ đúng không": "Waiting over 30 days – check the account is typed correctly", "Chưa có hóa đơn": "No invoice yet",
     "Không có account nào đang chờ hóa đơn.": "No accounts are awaiting invoices.", "Không đọc được account chờ HĐ: ": "Cannot read the awaiting accounts: ", " bị ghi 2 lần": " is entered twice",
     "Tổng tiền các account chờ HĐ (": "Total for awaiting accounts (", ") lớn hơn số tiền nộp (": ") exceeds the deposit amount (",
+    # ---- v1.47: báo cáo thu và gạch nợ
+    "Báo cáo thu và gạch nợ (Payment)": "Collection & application report (Payment)", "Thu và gạch nợ (Payment)": "Collections & application (Payment)",
+    "THU VÀ GẠCH NỢ PAYMENT THEO ĐƠN VỊ": "PAYMENT COLLECTIONS & APPLICATION BY UNIT", "THU VÀ GẠCH NỢ PAYMENT THEO NGÀY": "PAYMENT COLLECTIONS & APPLICATION BY DAY", "TỪNG KHOẢN THU PAYMENT": "PAYMENT COLLECTIONS, EACH DEPOSIT", "HÓA ĐƠN ĐÃ GẠCH": "APPLIED INVOICES", "ThuGachNo": "Collections_Application",
+    "Tiền thu = Tự gạch + Gạch tay + Chờ HĐ + Chưa gạch. ": "Collected = Automatic + Manual + Awaiting invoice + Not applied. ",
+    "&#34;Chưa gạch&#34;": "Not applied", "\"Chưa gạch\": chưa gắn vào hóa đơn cụ thể; phần nộp chung vẫn được trừ vào nợ cũ nhất của chi nhánh. Người gạch và lúc gạch chỉ có từ bản 1.47. Với dòng tự động, người gạch là người nạp file hoặc lưu account.": "Not applied: not linked to a specific invoice; general deposits still reduce the branch’s oldest debt. Applied by / applied at are recorded from version 1.47 on. For automatic rows, applied by is the person who imported the file or saved the account.",
+    "Tiền thu": "Collected", "Tự gạch (HĐ)": "Automatic (inv.)", "Gạch tay (HĐ)": "Manual (inv.)", "Số HĐ tự gạch": "Automatic invoices", "Số HĐ gạch tay": "Manual invoices", "App tự gạch": "Applied automatically", "Tự gạch": "Automatic", "Gạch tay": "Manual", "gạch tay": "manual", "tự gạch)": "automatic)",
+    "Tự động": "Automatic", "tự động, ": "automatic, ", "Chờ HĐ": "Awaiting invoice", "Khách nộp trước, chờ HĐ": "Prepaid, awaiting invoice", "Chưa gạch vào HĐ": "Not applied to invoices", "Chưa gạch<": "Not applied<", "Chưa gạch": "Not applied", "Tỷ lệ": "Share",
+    "Cách gạch": "Method", "Lọc ngày theo": "Date filter by", "Ngày thu": "Collection date", "Ngày gạch<": "Date applied<", "Tìm HĐ / account / khách / người gạch": "Search invoice / account / customer / user", "Theo đơn vị": "By unit", "Theo ngày thu": "By day", "Theo khoản thu": "By deposit",
+    "Chi tiết hóa đơn đã gạch": "Applied invoices", "Chi tiết HĐ đã gạch": "Applied invoices", "Số khoản": "Deposits", "Khoản thu": "Deposit", "Người gạch": "Applied by", "Lúc gạch": "Applied at", " lần gạch – ": " applications – ", "đã hủy<": "cancelled<", "Tên đơn vị": "Unit name", " khoản)": " deposits)",
     # ---- chung
     "sổ": "ledger", "HĐ": "INV", "sửa": "edit", "xóa": "delete", "cấu hình": "settings", "Kỳ:": "Period:", "Kỳ": "Period",
     "Ngày cuối": "Last date", "Nguồn": "Source", "Không có": "None",
