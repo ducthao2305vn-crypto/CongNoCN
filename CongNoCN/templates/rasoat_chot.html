@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block body %}
+<h2>Chốt số dư sang sổ hàng ngày</h2>
+<form class="inline card"><label>Chốt đến hết ngày<input type="date" name="day" value="{{day}}"></label><button>Xem</button><a class="btn g" href="/ra-soat">Quay lại</a></form>
+{% if n_open %}<div class="flash err">Còn {{n_open}} chỗ lệch chưa xử lý ({{amt_open|m}}). Nên xử lý hết trước khi chốt.{% if n_nodata %} Trong đó {{n_nodata}} chỗ thiếu file gốc nên số tính lại chưa đầy đủ.{% endif %}</div>{% endif %}
+<p class="muted">Số dư đầu ghi sang = dư nợ đúng trừ phần phát sinh đến ngày chốt đã có sẵn trong sổ hàng ngày, để không tính hai lần. Số dư đầu đang có của dòng được chọn sẽ bị thay.</p>
+<form method="post"><input type="hidden" name="day" value="{{day}}"><table class="nopg"><tr><th></th><th>Đơn vị</th><th>Chi nhánh</th><th>Dịch vụ</th><th class="n">Chỗ lệch chưa xử lý</th><th class="n">Dư nợ đúng (Sổ rà soát)</th><th class="n">Dư nợ ở sổ hàng ngày</th><th class="n">Chênh lệch</th><th class="n">Phát sinh đã có ở sổ hàng ngày</th><th class="n">Số dư đầu hiện tại</th><th class="n">Số dư đầu sẽ ghi</th></tr>
+{% for r in rows %}<tr><td>{% if r.ok %}<input type="checkbox" name="k" value="{{r.service}}|{{r.branch}}">{% endif %}</td><td>{{r.unit}} {{r.name}}</td><td>{{r.branch if r.ok else ''}}</td><td>{{r.service}}</td><td class="n bad">{{left[(r.service,r.unit)] or ''}}</td><td class="n"><b>{{r.right|m}}</b></td><td class="n">{{r.cur|m}}</td><td class="n {{'bad' if r.diff|abs>0.005}}">{{r.diff|m}}</td><td class="n">{{r.in_main|m}}</td><td class="n">{{r.old_open|m}} <span class="muted">{{r.old_day}}</span></td><td class="n"><b>{{r.new_open|m}}</b></td></tr>{% endfor %}</table>
+<p><label><input type="checkbox" name="sure" value="1"> Tôi đã kiểm tra và đồng ý ghi các số dư đã tích vào sổ hàng ngày</label></p><button>Ghi vào sổ hàng ngày</button></form>
+{% endblock %}

@@ -77,11 +77,14 @@ tr.nv{display:none;background:var(--g25);font-size:13px;color:var(--g700)} table
 tr.erp td{background:var(--g50)!important}
 .tag{border-radius:6px!important}
 </style></head><body>
+{% if RS %}<div style="background:#5925DC;color:#fff;padding:9px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:60"><b>ĐANG Ở SỔ RÀ SOÁT</b><span>Mọi thứ nạp, sửa ở đây không ảnh hưởng sổ hàng ngày.</span>
+<form method="post" action="/ra-soat/ve" data-noconfirm style="margin-left:auto"><button class="btn g" style="padding:5px 12px">← Về sổ hàng ngày</button></form></div>{% endif %}
 <nav><a href="/" class="logo" title="CongNoCN"><img src="/logo.png" alt="Telemor"></a><b style="color:var(--g900);margin-right:10px">CongNoCN</b>
 <a href="/" class="{{'on' if request.path=='/'}}">📊 Tổng quan</a>
 <a href="/nop-tien" class="{{'on' if request.path.startswith('/nop-tien')}}">💵 Nhập tiền nộp</a>
-<a href="/nhac-no" class="{{'on' if request.path.startswith('/nhac-no')}}">🔔 Nhắc nộp tiền</a>
-<a href="/chua-lap-hd" class="{{'on' if request.path.startswith('/chua-lap-hd')}}">🧾 Nhắc lập HĐ</a>
+{% if not RS %}<a href="/nhac-no" class="{{'on' if request.path.startswith('/nhac-no')}}">🔔 Nhắc nộp tiền</a>
+<a href="/chua-lap-hd" class="{{'on' if request.path.startswith('/chua-lap-hd')}}">🧾 Nhắc lập HĐ</a>{% endif %}
+<a href="/ra-soat" class="{{'on' if request.path.startswith('/ra-soat')}}">🔎 Rà soát kỳ trước</a>
 <div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/tuan-thu') or (request.path=='/nop-hom-nay') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path in ('/hd-chua-gach','/hd-huy','/cho-hoa-don','/thu-gach-no')) or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
 <a href="/nop-hom-nay" class="{{'on' if request.path=='/nop-hom-nay'}}">Kiểm tra nộp tiền hôm nay (BCCS)</a>
 <a href="/tuan-thu" class="{{'on' if request.path=='/tuan-thu'}}">Tuân thủ nộp tiền BCCS</a>
@@ -202,6 +205,14 @@ document.addEventListener('DOMContentLoaded',function(){document.querySelectorAl
 })();
 </script>
 <script>
+/* Mỗi trang nhớ mình thuộc sổ nào, để không ghi nhầm khi đã đổi sổ ở cửa sổ khác. */
+window.BOOK={{('rs' if RS else 'main')|tojson}};
+(function(){var of=window.fetch;window.fetch=function(u,o){if(o&&o.method&&o.method.toUpperCase()!='GET'){o.headers=new Headers(o.headers||{});o.headers.set('X-Book',BOOK);}return of.call(this,u,o);};
+function tag(f){if((f.method||'').toLowerCase()!='post'||f.querySelector('[name=_book]'))return;var h=document.createElement('input');h.type='hidden';h.name='_book';h.value=BOOK;f.appendChild(h);}
+document.addEventListener('submit',function(e){tag(e.target)},true);
+var os=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.submit=function(){tag(this);return os.call(this);};})();
+</script>
+<script>
 /* Hỏi xác nhận trước mọi thao tác ghi dữ liệu (form POST) để tránh bấm nhầm. Form có data-noconfirm hoặc đã tự hỏi thì bỏ qua. */
 document.addEventListener('submit',function(e){var f=e.target;if((f.method||'').toLowerCase()!=='post'||f.hasAttribute('data-noconfirm')||f._ok)return;
  var oc=(f.getAttribute('onsubmit')||'')+((e.submitter&&e.submitter.getAttribute('onclick'))||'');if(/confirm\(/.test(oc))return;
@@ -219,9 +230,9 @@ document.addEventListener('submit',function(e){var f=e.target;if((f.method||'').
 (function(){var bar=document.getElementById('undobar'),tm;
 function show(op,t,ms){bar.querySelector('[name=op]').value=op;document.getElementById('undot').textContent=t;bar.style.display='flex';clearTimeout(tm);tm=setTimeout(function(){bar.style.display='none'},ms||15000);}
 var of=window.fetch;window.fetch=function(){return of.apply(this,arguments).then(function(r){if(r.status==401){location.href='/dang-nhap';}var h=r.headers.get('X-Op');if(h){var i=h.indexOf('|'),t=decodeURIComponent(h.slice(i+1));show(h.slice(0,i),t);
- sessionStorage.setItem('undo',JSON.stringify([h.slice(0,i),t,Date.now()]));}return r;});};
+ sessionStorage.setItem('undo',JSON.stringify([h.slice(0,i),t,Date.now(),BOOK]));}return r;});};
 var U={{UNDO|tojson}};if(U)show(U[0],U[1]);
-else{try{var s=JSON.parse(sessionStorage.getItem('undo')||'null');if(s&&Date.now()-s[2]<3000)show(s[0],s[1]);}catch(e){}}
+else{try{var s=JSON.parse(sessionStorage.getItem('undo')||'null');if(s&&s[3]==BOOK&&Date.now()-s[2]<3000)show(s[0],s[1]);}catch(e){}}
 sessionStorage.removeItem('undo');})();
 /* Form có data-dirty: đếm ô đã sửa, nhắc lưu, hỏi trước khi rời trang. */
 (function(){var fs=document.querySelectorAll('form[data-dirty]');if(!fs.length)return;var ok=false,bar=document.getElementById('dirtybar');

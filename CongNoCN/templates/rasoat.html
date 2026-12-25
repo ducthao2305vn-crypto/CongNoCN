@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% block body %}
+{% if intro %}
+<h2>Rà soát công nợ kỳ trước</h2>
+<div class="card" style="max-width:860px"><p>Sổ rà soát là một file dữ liệu riêng. Nạp lại file gốc và file nhân viên đã theo dõi vào đó, app tính lại công nợ và chỉ ra chỗ lệch. Sổ hàng ngày giữ nguyên.</p>
+<ol style="line-height:1.9"><li>Nạp file BCCS, Payment và sao kê ngân hàng của kỳ cần xem lại.</li><li>Nạp file Excel nhân viên theo dõi.</li><li>Xem các chỗ lệch theo nguyên nhân, sửa theo sao kê hoặc ghi lý do.</li><li>Khi đã chắc chắn, chốt số dư đúng sang sổ hàng ngày.</li></ol>
+<form method="post" action="/ra-soat/mo" data-noconfirm><button>{{ 'Mở Sổ rà soát' if exists else 'Tạo Sổ rà soát' }}</button></form>
+{% if not exists %}<p class="muted">Khi tạo, app chép danh mục chi nhánh, mapping, tài khoản ngân hàng và ngày lễ. Không chép số liệu.</p>{% endif %}</div>
+{% else %}
+<style>.kp{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}.kp .card{margin:0;padding:12px 16px;min-width:165px}.kp b{font-size:20px;display:block}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.chips a{border:1px solid var(--g300);border-radius:8px;padding:6px 11px;text-decoration:none;color:var(--g700);background:#fff;font-size:13px}.chips a.on{border-color:var(--brand);background:var(--brand50);color:var(--brand700)}</style>
+<h2>Rà soát công nợ kỳ trước</h2>
+<form class="inline card"><input type="hidden" name="view" value="{{view}}"><label>Từ ngày<input type="date" name="d1" value="{{d1}}"></label><label>Đến ngày<input type="date" name="d2" value="{{d2}}"></label>
+<label>Đơn vị (ERP)<select name="unit"><option value="">Tất cả</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
+<label>Dịch vụ<select name="svc"><option value="">Tất cả</option>{% for s in SERVICES %}<option {{'selected' if s==svc}}>{{s}}</option>{% endfor %}</select></label>
+<button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button>{% if ADMIN %}<a class="btn g" href="/ra-soat/chot?day={{d2}}">Chốt sang sổ hàng ngày…</a>{% endif %}</form>
+<div class="kp"><div class="card"><span class="muted">Chỗ lệch chưa xử lý</span><b class="{{'bad' if kpi.open}}">{{kpi.open}}</b></div>
+<div class="card"><span class="muted">Tổng tiền các chỗ lệch chưa xử lý</span><b>{{kpi.amt|m}}</b></div><div class="card"><span class="muted">Đã ghi kết quả</span><b>{{kpi.done}}</b></div>
+<div class="card"><span class="muted">Khoản nộp đã sửa</span><b>{{kpi.chg}}</b></div><div class="card"><span class="muted">Chưa đủ dữ liệu để kiểm tra</span><b>{{kpi.nodata}}</b></div></div>
+<div class="tabs inline" style="margin-bottom:12px">{% for k,v in [('lech','Chỗ lệch'),('sosanh','So sánh công nợ'),('sua','Khoản nộp đã sửa'),('file','Dữ liệu đã nạp')] %}<a href="{{url(view=k)}}" class="{{'on' if view==k}}" style="text-decoration:none">{{v}}</a>{% endfor %}</div>
+{% if view=='lech' %}
+<div class="chips"><a href="{{url(type='')}}" class="{{'on' if not typ}}">Tất cả loại</a>{% for k in kinds %}<a href="{{url(type=k.t)}}" class="{{'on' if typ==k.t}}">{{k.label}} <b>{{k.open}}</b>/{{k.n}}{% if k.amt>0.005 and not k.nodata %} · {{k.amt|m}}{% endif %}</a>{% endfor %}</div>
+<p>{% for k,v in [('mo','Chưa xử lý'),('xong','Đã ghi kết quả'),('all','Tất cả')] %}<a href="{{url(st=k)}}" style="margin-right:14px;{{'font-weight:700;color:var(--brand700)' if st==k}}">{{v}}</a>{% endfor %}</p>
+{% if rows %}<form method="post" action="/ra-soat/ghi-chu" id="lf"><input type="hidden" name="back" value="{{url()}}"><input type="hidden" name="d1" value="{{d1}}"><input type="hidden" name="d2" value="{{d2}}">
+<table><tr><th><input type="checkbox" onclick="document.querySelectorAll('.ck').forEach(c=>{if(!c.closest('tr').classList.contains('pghide'))c.checked=this.checked})" title="Chọn tất cả dòng trên trang đang xem"></th><th>Loại lệch</th><th>Dịch vụ</th><th>Ngày</th><th>Đơn vị</th><th>Ngân hàng</th><th class="n">NV ghi</th><th class="n">Đúng</th><th class="n">Tiền lệch</th><th>Chi tiết</th><th>Kết quả</th><th></th></tr>
+{% for r in rows %}<tr><td><input type="checkbox" class="ck" name="k" value="{{r.key}}"></td><td><b>{{r.label}}</b></td><td>{{r.service}}</td><td style="white-space:nowrap">{{r.day}}</td><td>{{r.unit}}</td><td>{{r.bank or ''}}</td>
+<td class="n">{{r.old|m}}</td><td class="n">{{r.new|m}}</td><td class="n"><b>{{r.amt|m}}</b></td><td>{{r.text}}{% if r.note %}<div class="muted">{{r.note}}</div>{% endif %}</td>
+<td>{% if r.status %}<b>{{STATUS[r.status]}}</b> {{r.reason}}<div class="muted">{{r.by}}</div>{% endif %}</td>
+<td style="white-space:nowrap">{% if r.type=='NH_CHUA' %}<select name="u_{{r.key}}" style="max-width:130px;padding:4px"><option value="">Đơn vị…</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==r.unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select> <select name="s_{{r.key}}" style="padding:4px"><option value="">Dịch vụ…</option>{% for s in SERVICES %}<option>{{s}}</option>{% endfor %}</select> <button class="btn g" style="padding:4px 10px" formaction="/ra-soat/sua" name="one" value="{{r.key}}">Ghi khoản nộp</button>
+{% elif r.type in ('NOP_NGAY','NOP_NH','NOP_SAI') %}<button class="btn g" style="padding:4px 10px" formaction="/ra-soat/sua" name="one" value="{{r.key}}">Sửa theo sao kê</button>
+{% elif r.type=='NOP_TRUNG' %}<button class="del" formaction="/ra-soat/sua" name="one" value="{{r.key}}">Xóa khoản trùng</button>
+{% elif r.dep %}<a class="btn g" style="padding:4px 10px" href="/nop-tien?d1={{r.day}}&d2={{r.day}}">Mở khoản nộp</a>
+{% elif r.type.startswith('DT_') and r.type!='DT_NOFILE' %}<a class="btn g" style="padding:4px 10px" href="/bao-cao?service={{r.service}}&kind=ngay&day={{r.day}}">Mở doanh thu</a>{% endif %}</td></tr>{% endfor %}</table>
+<div class="card inline" style="position:sticky;bottom:0"><b>Các dòng đã tích:</b><label>Kết quả<select name="status"><option value="xong">Đã xử lý</option><option value="ko">Không phải lỗi</option><option value="">Chưa xử lý</option></select></label>
+<label>Nguyên nhân<input name="reason" style="width:300px"></label><button>Ghi kết quả</button><button class="btn g" formaction="/ra-soat/sua">Sửa theo sao kê</button></div></form>
+{% else %}<p>{{ 'Chưa nạp file nhân viên theo dõi. Vào tab "Dữ liệu đã nạp" để bắt đầu.' if not files else 'Không có dòng nào.' }}</p>{% endif %}
+{% elif view=='sosanh' %}
+<p class="muted">Doanh thu "hệ thống" lấy từ file BCCS / Payment. Dư cuối tính lại vẫn trừ các khoản nộp chưa thấy trên sao kê: xử lý hết cột đó thì số mới chắc chắn. Dư đầu nhập ở Cấu hình → Chi nhánh / Số dư đầu.</p>
+<table><tr><th>Đơn vị</th><th>Dịch vụ</th><th class="n">Dư đầu</th><th class="n">Doanh thu (NV ghi)</th><th class="n">Doanh thu (hệ thống)</th><th class="n">Tiền nộp (NV ghi)</th><th class="n">Tiền nộp (sau rà soát)</th><th class="n">Chưa thấy trên sao kê</th><th class="n">Dư cuối (NV ghi)</th><th class="n">Dư cuối (tính lại)</th><th class="n">Chênh lệch</th></tr>
+{% for r in cmp %}<tr><td><a href="{{url(view='lech',unit=r.unit)}}"><b>{{r.unit}}</b></a> {{r.name}}</td><td>{{r.service}}</td><td class="n">{{r.opening|m}}</td><td class="n">{{r.o_rev|m}}</td><td class="n">{{r.rev|m}}</td><td class="n">{{r.o_dep|m}}</td><td class="n">{{r.dep|m}}</td><td class="n {{'bad' if r.unver>0.005}}">{{r.unver|m}}</td><td class="n">{{r.o_closing|m}}</td><td class="n"><b>{{r.closing|m}}</b></td><td class="n {{'bad' if r.diff and r.diff|abs>0.005}}">{{r.diff|m}}</td></tr>{% endfor %}</table>
+{% elif view=='sua' %}
+<table><tr><th>Ngày</th><th>Đơn vị</th><th>Dịch vụ</th><th>Ngân hàng</th><th class="n">NV ghi</th><th class="n">Sau rà soát</th><th>Thay đổi</th></tr>
+{% for r in chg %}<tr><td>{{r.day}}</td><td>{{r.unit}}</td><td>{{r.service}}</td><td>{{r.bank}}</td><td class="n">{{r.old|m}}</td><td class="n">{{r.new|m}}</td><td>{{r.what}}</td></tr>{% endfor %}</table>
+{% else %}
+<div class="card"><h3 style="margin-top:0">File nhân viên theo dõi</h3><form method="post" action="/ra-soat/file" enctype="multipart/form-data" class="inline" data-noconfirm><label>File Excel / CSV<input type="file" name="file" accept=".xls,.xlsx,.csv"></label><button>Đọc file</button></form>
+<p class="muted">App đọc thử và cho bạn kiểm tra từng cột trước khi nạp. File gốc: <a href="/nap-doanh-thu">nạp BCCS / Payment</a> · <a href="/sao-ke">nạp sao kê ngân hàng</a> · <a href="/chi-nhanh">nhập số dư đầu kỳ</a>.</p>
+{% if files %}<table class="nopg"><tr><th>File</th><th>Nạp lúc</th><th class="n">Số dòng</th><th></th></tr>{% for f in files %}<tr><td>{{f.name}}</td><td>{{f.ts}}</td><td class="n">{{f.n}}</td><td><form method="post" action="/ra-soat/file/xoa"><input type="hidden" name="id" value="{{f.id}}"><button class="del">Xóa file này</button></form></td></tr>{% endfor %}</table>{% endif %}</div>
+<h3>Dữ liệu theo tháng</h3><table><tr><th>Tháng</th><th class="n">BCCS: số ngày có dữ liệu</th><th class="n">Doanh thu BCCS</th><th class="n">Payment: số HĐ</th><th class="n">Payment</th><th>Sao kê (từ ngày – đến ngày)</th><th class="n">Dòng của nhân viên</th></tr>
+{% for c in cov %}<tr><td><b>{{c.m}}</b></td><td class="n {{'bad' if not c.bccs}}">{{c.bccs}} / {{c.days}}</td><td class="n">{{c.bccs_a|m}}</td><td class="n {{'bad' if not c.pay}}">{{c.pay}}</td><td class="n">{{c.pay_a|m}}</td><td>{% for b,v in c.banks.items() %}<span style="margin-right:12px">{{b}}: {{v}}</span>{% else %}<span class="bad">chưa có</span>{% endfor %}</td><td class="n">{{c.staff}}</td></tr>{% endfor %}</table>
+<form method="post" action="/ra-soat/danh-muc"><button class="btn g">Chép lại danh mục từ sổ hàng ngày</button> <span class="muted">Dùng khi sổ hàng ngày có thêm chi nhánh hoặc mapping mới. Mapping trùng tên trong Sổ rà soát bị ghi đè.</span></form>
+{% endif %}{% endif %}
+{% endblock %}

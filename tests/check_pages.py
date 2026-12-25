@@ -16,9 +16,14 @@ PAGES = ["/", "/hd-huy", "/cho-hoa-don", "/thu-gach-no", "/thu-gach-no?view=day"
          "/mapping/BCCS", "/mapping/PAYMENT", "/chi-nhanh", "/erp", "/ngay-le", "/hd-chua-gach", "/nhac-no?kind=PAYMENT", "/cuoc-ton?branch=BC19&view=staff", "/cuoc-ton?branch=BC19&view=month"]
 c = A.app.test_client()
 bad = 0
+PAGES += ["/ra-soat"]
+RS = ["@", "/ra-soat", "/ra-soat?view=sosanh", "/ra-soat?view=sua", "/ra-soat?view=file", "/ra-soat/chot", "/", "/nop-tien", "/doi-chieu", "/chi-nhanh", "/sao-luu"]
 for lang in ("en", "vi"):
     c.get("/lang/" + lang)
-    for u in PAGES:
+    for u in PAGES + RS:
+        if u == "@":                       # các trang sau xem trong Sổ rà soát
+            c.post("/ra-soat/mo")
+            continue
         r = c.get(u)
         if r.status_code != 200:
             print("HTTP", r.status_code, lang, u)
@@ -32,5 +37,6 @@ for lang in ("en", "vi"):
             if p.returncode:
                 print("JS ERROR", lang, u, "script", i, p.stderr.strip().splitlines()[-1])
                 bad += 1
+    c.post("/ra-soat/ve")
 print("OK" if not bad else f"{bad} lỗi")
 sys.exit(1 if bad else 0)

@@ -150,6 +150,10 @@ def import_bccs(con, path, filename, rev_date=None):
     - Không có TH_CN: tính doanh thu chi nhánh = tổng NV theo mapping NV -> chi nhánh.
     """
     p = parse_bccs(path)
+    import db
+    if db.in_review():                   # Sổ rà soát: nhận cả file gộp nhiều ngày
+        import rasoat
+        rev_date = rasoat.bccs_span(con, p, rev_date)
     before = con.execute("SELECT COUNT(*) FROM staff_map WHERE source='BCCS'").fetchone()[0]
     if not rev_date:
         if not p["from"]:

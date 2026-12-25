@@ -3,6 +3,7 @@ import os
 import re
 
 import bank
+import db
 import importers as I
 
 KINDS = {"BCCS": "BCCS – doanh thu ngày", "PAYMENT": "Payment – gạch nợ cước", "SAOKE": "Sao kê ngân hàng", "CLHD": "Doanh thu chưa lập HĐ"}
@@ -48,7 +49,9 @@ def preview(con, path, filename, kind):
         p = I.parse_bccs(path)
         d1, d2, n = p["from"], p["to"], len(p["staff"])
         tot = sum(b[2] for b in p["branches"]) if p["branches"] else p["total"]
-        if d1 != d2:
+        if d1 != d2 and db.in_review():
+            w.append(f"File gộp {d1} → {d2}: ghi vào ngày {d2}, so sánh theo tổng cả khoảng.")
+        elif d1 != d2:
             w.append(f"File có khoảng ngày {d1} → {d2}: BCCS phải nạp từng ngày. Muốn đối chiếu lũy kế, dùng Kiểm tra sai lệch import.")
         else:
             old = con.execute("SELECT SUM(amount) FROM bccs_check WHERE rev_date=?", (d1,)).fetchone()[0]

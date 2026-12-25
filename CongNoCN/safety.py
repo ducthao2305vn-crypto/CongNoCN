@@ -153,7 +153,7 @@ def undo(con, op):
 # ------------------------------------------------------------------ sao lưu / khôi phục
 def backup_dir():
     import db
-    d = os.path.join(os.path.dirname(os.path.abspath(db.DB_PATH)), "saoluu_congnocn")
+    d = os.path.join(os.path.dirname(os.path.abspath(db.DB_PATH)), "saoluu_rasoat" if db.in_review() else "saoluu_congnocn")
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -167,7 +167,7 @@ def backup(kind="tay"):
     fd, tmp = tempfile.mkstemp(suffix=".db", dir=d)
     os.close(fd)
     try:
-        src, dst = sqlite3.connect(db.DB_PATH), sqlite3.connect(tmp)
+        src, dst = sqlite3.connect(db.cur_path()), sqlite3.connect(tmp)
         try:
             src.backup(dst)
             dst.execute("DELETE FROM undo_log")      # bản sao lưu không cần dữ liệu hoàn tác
@@ -184,7 +184,9 @@ def backup(kind="tay"):
             if os.path.exists(p):
                 os.unlink(p)
     _prune(d)
-    second = db.get_setting("backup_dir2", "")
+    second = db.get_setting("backup_dir2", "", main=True)
+    if second and db.in_review():
+        second = os.path.join(second, "saoluu_rasoat")
     err2 = ""
     if second:
         try:
@@ -214,16 +216,16 @@ def list_backups():
     return out
 
 
-_day = [None]
+_day = {}
 
 
 def daily_backup():
     """1 bản mỗi ngày, trước thao tác đầu tiên trong ngày. Lỗi (đầy đĩa…) không chặn công việc, hiện ở trang chủ."""
     import db
     t = f"{date.today():%Y%m%d}"
-    if _day[0] == t:
+    if _day.get(db.in_review()) == t:
         return
-    _day[0] = t
+    _day[db.in_review()] = t
     try:
         if not any(b["kind"] == "ngay" and b["name"].split("_")[1] == t for b in list_backups()):
             backup("ngay")
@@ -255,9 +257,12 @@ def restore(path):
                 ok, names = False, set()
             if not ok or not {"deposits", "branches", "payment_rev", "bccs_rev"} <= names:
                 raise ValueError("File không phải bản sao lưu CongNoCN hợp lệ")
+            rs = "settings" in names and src.execute("SELECT 1 FROM settings WHERE key='book' AND value='rs'").fetchone() is not None
+            if rs != db.in_review():
+                raise ValueError("Bản sao lưu này là của " + ("Sổ rà soát" if rs else "sổ hàng ngày") + ", không khôi phục vào sổ đang mở được")
             keep = {k: db.get_setting(k, "") for k in ("backup_dir2", "lang")}
             before = backup("truoc")
-            dst = sqlite3.connect(db.DB_PATH, timeout=30)
+            dst = sqlite3.connect(db.cur_path(), timeout=30)
             try:
                 src.backup(dst)
             finally:

@@ -164,10 +164,31 @@ CREATE TABLE IF NOT EXISTS openings(
 """
 
 
-def connect():
-    con = sqlite3.connect(DB_PATH, timeout=30)
+def review_path():
+    """File của Sổ rà soát, nằm cạnh file dữ liệu chính."""
+    return os.path.splitext(DB_PATH)[0] + "_rasoat.db"
+
+
+def in_review():
+    """Yêu cầu hiện tại đang làm việc trên Sổ rà soát (gate() trong app.py đặt g.book)."""
+    try:
+        from flask import g, has_request_context
+        return has_request_context() and g.get("book") == "rs"
+    except ImportError:
+        return False
+
+
+def cur_path():
+    return review_path() if in_review() else DB_PATH
+
+
+def connect(path=None):
+    """path=None: sổ đang mở. Chỉ định path: mở thẳng 1 sổ, không gắn nhật ký của thao tác hiện tại."""
+    con = sqlite3.connect(path or cur_path(), timeout=30)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
+    if path:
+        return con
     try:                                  # đang trong 1 thao tác ghi (POST/DELETE): bật nhật ký hoàn tác + khóa sổ
         from flask import g, has_request_context
         op = g.get("op") if has_request_context() else None
@@ -179,9 +200,12 @@ def connect():
     return con
 
 
-def init_db():
-    with connect() as con:
+def init_db(path=None):
+    with connect(path) as con:
         con.executescript(SCHEMA)
+        if (path or cur_path()) == review_path():
+            import rasoat
+            con.executescript(rasoat.SCHEMA)
         import bank
         bank.init(con)
         import uninv
@@ -229,12 +253,12 @@ def init_db():
                     (UNMAPPED, "(Chưa mapping chi nhánh)"))
 
 
-def get_setting(key, default=None):
-    with connect() as con:
+def get_setting(key, default=None, main=False):
+    with connect(DB_PATH if main else None) as con:
         r = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
     return r[0] if r else default
 
 
-def set_setting(key, value):
-    with connect() as con:
+def set_setting(key, value, main=False):
+    with connect(DB_PATH if main else None) as con:
         con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, value))

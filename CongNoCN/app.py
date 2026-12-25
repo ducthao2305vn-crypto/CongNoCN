@@ -10,6 +10,7 @@ import io
 import os
 import re
 import tempfile
+from collections import Counter
 from datetime import date, datetime, timedelta
 
 from flask import Flask, flash, g, session, redirect, render_template, request, send_file, url_for, Response
@@ -19,6 +20,7 @@ import db
 import importers
 import ledger
 import mang
+import rasoat
 import safety
 import thugach
 
@@ -75,7 +77,7 @@ def lang():
     # lưu trong CSDL (bản desktop đổi cổng mỗi lần mở nên cookie không giữ được); mặc định tiếng Anh
     if is_lan() and session.get("lang"):           # máy khác vào: mỗi người chọn riêng
         return session["lang"]
-    return "vi" if db.get_setting("lang", "en") == "vi" else "en"
+    return "vi" if db.get_setting("lang", "en", main=True) == "vi" else "en"
 
 
 @app.after_request
@@ -89,8 +91,9 @@ def translate_response(resp):
 
 
 # ------------------------------------------------------------------ Nhật ký thao tác / sao lưu tự động
-NO_LOG = {"login_view", "logout", "password_view", "net_view", "net_users", "connect_view", "remind_mark", "undo_op", "backup_view", "audit_view", "upload_detect"}      # không ghi dữ liệu kế toán
-ACTIONS = {"api_deposit_save": "Lưu tiền nộp", "api_match_set": "Ghép / bỏ ghép sao kê", "api_deposit_delete": "Xóa khoản nộp",
+NO_LOG = {"rs_open", "rs_leave", "rs_catalog", "rs_detect", "rs_transfer", "login_view", "logout", "password_view", "net_view", "net_users", "connect_view", "remind_mark", "undo_op", "backup_view", "audit_view", "upload_detect"}      # không ghi dữ liệu kế toán
+ACTIONS = {"rs_import": "Nạp file nhân viên theo dõi", "rs_delete": "Xóa file nhân viên theo dõi", "rs_fix": "Sửa theo sao kê", "rs_note": "Ghi kết quả rà soát",
+           "api_deposit_save": "Lưu tiền nộp", "api_match_set": "Ghép / bỏ ghép sao kê", "api_deposit_delete": "Xóa khoản nộp",
            "deposits": "Lưu tiền nộp", "deposit_import": "Import tiền nộp từ file", "deposit_delete": "Xóa khoản nộp",
            "upload": "Nạp doanh thu", "upload_run": "Nạp file", "delete_batch": "Xóa lần nạp", "delete_range": "Xóa doanh thu theo khoảng ngày",
            "mapping": "Sửa mapping nhân viên", "branches": "Sửa chi nhánh / số dư đầu", "erp": "Sửa mapping ERP",
@@ -98,7 +101,7 @@ ACTIONS = {"api_deposit_save": "Lưu tiền nộp", "api_match_set": "Ghép / b�
            "api_pay_dep_unalloc": "Bỏ gạch hóa đơn", "payment_mark": "Ghi nhận chuyển khoản", "payment_unmark": "Bỏ ghi nhận chuyển khoản",
            "holidays_view": "Sửa lịch nghỉ / mốc giờ", "statements": "Sửa sao kê ngân hàng", "uninv_view": "Nạp file chưa lập HĐ",
            "pay_over_release": "Trả tiền từ hóa đơn hủy", "lock_view": "Khóa / mở sổ"}
-PRE_IMPORT = {"upload", "upload_run", "deposit_import", "import_openings", "uninv_view", "delete_batch", "delete_range"}
+PRE_IMPORT = {"rs_import", "rs_delete", "upload", "upload_run", "deposit_import", "import_openings", "uninv_view", "delete_batch", "delete_range"}
 PRE_DELETE = {"api_deposit_delete", "deposit_delete"}
 
 
@@ -114,9 +117,9 @@ def note_op(text):
 
 
 PUBLIC = {"logo", "static", "ping", "login_view", "set_lang"}
-ADMIN_ONLY = {"backup_view", "backup_download", "lock_view", "net_users"}
-GET_WRITES = {"statements", "deposits", "reconcile_view", "api_match_candidates"}      # trang xem nhưng có tự ghép sao kê
-SLOW_READ = {"upload_detect", "audit_view", "login_view", "net_view", "connect_view"}      # POST nhưng không ghi dữ liệu kế toán
+ADMIN_ONLY = {"rs_transfer", "backup_view", "backup_download", "lock_view", "net_users"}
+GET_WRITES = {"rs_home", "rs_transfer", "statements", "deposits", "reconcile_view", "api_match_candidates"}      # trang xem nhưng có tự ghép sao kê
+SLOW_READ = {"rs_detect", "upload_detect", "audit_view", "login_view", "net_view", "connect_view"}      # POST nhưng không ghi dữ liệu kế toán
 
 
 @app.before_request
@@ -124,6 +127,16 @@ def gate():
     """Máy khác vào: bắt buộc đăng nhập + kiểm tra quyền. Sau đó xếp hàng thao tác ghi."""
     if not mang.same_origin(request.environ):
         return "forbidden", 403
+    if session.get("book") == "rs" and os.path.exists(db.review_path()):
+        g.book = "rs"
+    if request.method in ("POST", "DELETE"):         # trang mở từ trước khi đổi sổ: không cho ghi nhầm sổ
+        pb = request.headers.get("X-Book") or request.form.get("_book")
+        if pb and pb != g.get("book", "main"):
+            msg = "Bạn đã chuyển sang sổ khác ở cửa sổ khác. Tải lại trang rồi làm lại."
+            if request.path.startswith("/api/"):
+                return {"ok": False, "error": msg, "results": [{"ok": False, "error": msg, "row": None}]}, 409
+            flash(msg, "err")
+            return redirect(url_for("home"))
     if is_lan() and request.endpoint not in PUBLIC:
         g.user = mang.session_user(session.get("u"), session.get("sv"))
         api = request.path.startswith("/api/")
@@ -204,7 +217,7 @@ def set_lang(code):
     if is_lan():
         session["lang"] = code
     else:
-        db.set_setting("lang", code)
+        db.set_setting("lang", code, main=True)
     return redirect(request.referrer or url_for("home"))
 
 
@@ -226,7 +239,7 @@ def money(v):
 def globals_():
     undo_ = session.pop("undo", None) if request.method == "GET" else None
     shared = is_lan() or mang.host_status()["on"]
-    return {"UNDO": undo_, "LAN": is_lan(), "ADMIN": is_admin(), "USER": g.get("user"), "SHARED": shared,
+    return {"UNDO": undo_, "RS": db.in_review(), "LAN": is_lan(), "ADMIN": is_admin(), "USER": g.get("user"), "SHARED": shared,
             "OPV": _op_ver() if shared else 0, "PROXIED": bool(request.headers.get("X-CongNo-Client")), "LANG": lang(), "BANKS": db.BANKS, "SERVICES": db.SERVICES, "AGING": [b[0] for b in ledger.AGING_BUCKETS],
             "UNMAPPED": db.UNMAPPED}
 
@@ -2062,6 +2075,223 @@ def undo_op():
     return redirect(url_for("journal") if not back or "/nap-doanh-thu/" in back else back)
 
 
+# ------------------------------------------------------------------ Sổ rà soát công nợ kỳ trước (rasoat.py)
+@app.before_request
+def rs_only():
+    if request.endpoint in ("rs_detect", "rs_import", "rs_delete", "rs_fix", "rs_note", "rs_transfer", "rs_catalog") and not db.in_review():
+        flash("Mở Sổ rà soát trước", "err")
+        return redirect(url_for("rs_home"))
+
+
+@app.post("/ra-soat/mo")
+def rs_open():
+    if not os.path.exists(db.review_path()):
+        if not is_admin():
+            flash("Chỉ quản lý được tạo Sổ rà soát", "err")
+            return redirect(url_for("rs_home"))
+        rasoat.create()
+    session["book"] = "rs"
+    return redirect(url_for("rs_home"))
+
+
+@app.post("/ra-soat/ve")
+def rs_leave():
+    session.pop("book", None)
+    return redirect(url_for("home"))
+
+
+@app.post("/ra-soat/danh-muc")
+def rs_catalog():
+    rasoat.copy_catalog()
+    flash("Đã chép lại chi nhánh, mapping, tài khoản ngân hàng, ngày lễ từ sổ hàng ngày", "ok")
+    return redirect(url_for("rs_home"))
+
+
+def _rs_period(con):
+    a = request.values
+    p = rasoat.period(con)
+    d1, d2 = a.get("d1") or p[0], a.get("d2") or p[1]
+    return (d1, d2) if d1 <= d2 else (d2, d1)
+
+
+@app.get("/ra-soat")
+def rs_home():
+    if not db.in_review():
+        return render_template("rasoat.html", intro=True, exists=os.path.exists(db.review_path()))
+    a = request.args
+    with db.connect() as con:
+        d1, d2 = _rs_period(con)
+        iss = rasoat.issues(con, d1, d2)
+        cmp_ = rasoat.compare(con, d1, d2)
+        cov, chg = rasoat.coverage(con, d1, d2), rasoat.changes(con)
+        files = con.execute("SELECT * FROM rs_file ORDER BY id DESC").fetchall()
+        units = ledger.erp_options(con)
+    unit, svc = a.get("unit", ""), a.get("svc", "")
+    if unit:
+        iss, cmp_ = [x for x in iss if x["unit"] == unit], [x for x in cmp_ if x["unit"] == unit]
+    if svc:
+        iss, cmp_ = [x for x in iss if x["service"] in (svc, "")], [x for x in cmp_ if x["service"] == svc]
+    kinds = []
+    for t, label in rasoat.TYPES.items():
+        l = [x for x in iss if x["type"] == t]
+        if l:
+            o = [x for x in l if not x["status"]]
+            kinds.append({"t": t, "label": label, "n": len(l), "open": len(o), "amt": sum(x["amt"] for x in o), "nodata": t in rasoat.NODATA})
+    real = [x for x in iss if x["type"] not in rasoat.NODATA]
+    kpi = {"n": len(real), "open": sum(not x["status"] for x in real), "amt": sum(x["amt"] for x in real if not x["status"]), "nodata": len(iss) - len(real),
+           "done": sum(x["status"] != "" for x in real), "chg": len(chg)}
+    if a.get("xlsx"):
+        ky = f" - {d1} → {d2}" + (f" - {unit}" if unit else "")
+        n = lambda v: None if v is None else float(v)
+        return xlsx(f"KetQua_{d1}_{d2}.xlsx", "SO SÁNH CÔNG NỢ CŨ VÀ TÍNH LẠI" + ky,
+                    ["Đơn vị", "Tên đơn vị", "Dịch vụ", "Dư đầu", "Doanh thu (NV ghi)", "Doanh thu (hệ thống)", "Tiền nộp (NV ghi)", "Tiền nộp (sau rà soát)", "Chưa thấy trên sao kê",
+                     "Dư cuối (NV ghi)", "Dư cuối (tính lại)", "Chênh lệch"],
+                    [[x["unit"], x["name"], x["service"], n(x["opening"]), n(x["o_rev"]), n(x["rev"]), n(x["o_dep"]), n(x["dep"]), n(x["unver"]), n(x["o_closing"]), n(x["closing"]), n(x["diff"])]
+                     for x in cmp_], sheet="So sánh", more=[
+                        ("Chỗ lệch", "CÁC CHỖ LỆCH" + ky, ["Loại lệch", "Dịch vụ", "Ngày", "Đơn vị", "Ngân hàng", "NV ghi", "Đúng", "Tiền lệch", "Chi tiết", "Dòng trong file NV", "Tình trạng", "Nguyên nhân", "Người xử lý"],
+                         [[x["label"], x["service"], x["day"], x["unit"], x["bank"], n(x["old"]), n(x["new"]), x["amt"], x["text"], x["note"] or "", rasoat.STATUS[x["status"]], x["reason"], x["by"]] for x in iss]),
+                        ("Khoản nộp đã sửa", "KHOẢN NỘP ĐÃ SỬA SO VỚI FILE NHÂN VIÊN", ["Ngày", "Đơn vị", "Dịch vụ", "Ngân hàng", "NV ghi", "Sau rà soát", "Thay đổi"],
+                         [[x["day"], x["unit"], x["service"], x["bank"], n(x["old"]), n(x["new"]), x["what"]] for x in chg])])
+    view, typ, st = a.get("view", "lech"), a.get("type", ""), a.get("st", "mo")
+    rows = [x for x in iss if (not typ or x["type"] == typ) and (st == "all" or bool(x["status"]) == (st == "xong"))]
+    keep = {k: v for k, v in dict(d1=d1, d2=d2, unit=unit, svc=svc, view=view, type=typ, st=st).items() if v}
+    return render_template("rasoat.html", d1=d1, d2=d2, unit=unit, svc=svc, view=view, typ=typ, st=st, rows=rows, kinds=kinds, kpi=kpi, cmp=cmp_, cov=cov, chg=chg, files=files,
+                           units=units, STATUS=rasoat.STATUS, url=lambda **k: url_for("rs_home", **{**keep, **k}))
+
+
+def _rs_map_page(tok, unknown=(), errs=()):
+    f = rasoat.FILES[tok]
+    with db.connect() as con:
+        units = ledger.erp_options(con)
+    return render_template("rasoat_file.html", token=tok, f=f, units=units, ROLES=rasoat.ROLES, unknown=unknown, errs=errs)
+
+
+@app.post("/ra-soat/file")
+def rs_detect():
+    fs = request.files.get("file")
+    if not fs or not fs.filename:
+        flash("Chưa chọn file", "err")
+        return redirect(url_for("rs_home", view="file"))
+    with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(fs.filename)[1].lower()) as t:
+        fs.save(t.name)
+        path = t.name
+    try:
+        with db.connect() as con:
+            groups = rasoat.detect(con, path, fs.filename)
+    except Exception as e:  # noqa: BLE001
+        _rm(path)
+        flash(f"Lỗi đọc file: {e}", "err")
+        return redirect(url_for("rs_home", view="file"))
+    return _rs_map_page(rasoat.stash(path, fs.filename, groups))
+
+
+@app.post("/ra-soat/file/nap")
+def rs_import():
+    f, tok = request.form, request.form.get("token", "")
+    it = rasoat.FILES.get(tok)
+    if not it:
+        flash("Phiên nạp đã hết hạn, hãy chọn lại file", "err")
+        return redirect(url_for("rs_home", view="file"))
+    for i, gr in enumerate(it["groups"]):
+        gr.update(use=int(f.get(f"use_{i}") == "1"), svc=f.get(f"svc_{i}", ""), month=f.get(f"month_{i}", ""), mxkind=f.get(f"mx_{i}") or "dep",
+                  hdr=int(f.get(f"hdr_{i}") or 1), roles=[f.get(f"r_{i}_{j}", "") for j in range(len(gr["roles"]))])
+    with db.connect() as con:
+        for i, gr in enumerate(it["groups"]):
+            gr["unit"] = ledger.resolve_unit(con, f.get(f"unit_{i}"))
+        for k, v in f.items():
+            if k.startswith("al_") and v and f.get("an_" + k[3:]):
+                con.execute("INSERT OR REPLACE INTO rs_alias(raw,branch_code) VALUES(?,?)", (f["an_" + k[3:]], "-" if v == "-" else ledger.resolve_unit(con, v)))
+        rows, unknown, errs = rasoat.parse(con, it["path"], it["name"], it["groups"], _parse_amount)
+        if unknown or not rows or (errs and f.get("skip_err") != "1"):
+            return _rs_map_page(tok, unknown.most_common(), errs or ([] if unknown else ["Không đọc được số liệu nào, kiểm tra lại các cột đã chọn"]))
+        try:
+            r = rasoat.import_staff(con, it["path"], it["name"], it["groups"], _parse_amount)
+        except ValueError as e:
+            flash(str(e), "err")
+            return redirect(url_for("rs_home", view="file"))
+        note_op(f"Nạp file nhân viên theo dõi {it['name']}")
+    rasoat.FILES.pop(tok, None)
+    _rm(it["path"])
+    flash(f"Đã nạp {it['name']}: {r['rev']} dòng doanh thu, {r['dep']} khoản nộp, {r['bal']} dòng dư nợ"
+          + (f"; bỏ qua {r['dup']} dòng đã có ở file nạp trước" if r["dup"] else "") + (f"; {len(r['errs'])} dòng không đọc được" if r["errs"] else ""), "ok")
+    return redirect(url_for("rs_home"))
+
+
+@app.post("/ra-soat/file/xoa")
+def rs_delete():
+    with db.connect() as con:
+        rasoat.delete_file(con, int(request.form["id"]))
+    flash("Đã xóa file nhân viên theo dõi và các khoản nộp lấy từ file đó", "ok")
+    return redirect(url_for("rs_home", view="file"))
+
+
+@app.post("/ra-soat/sua")
+def rs_fix():
+    """Sửa theo sao kê: 1 dòng (key) hoặc nhiều dòng đã tích (k)."""
+    f, back = request.form, request.form.get("back") or url_for("rs_home")
+    one = f.get("one", "")
+    keys = {one} if one else set(f.getlist("k"))
+    ok, err = 0, []
+    with db.connect() as con:
+        for x in rasoat.issues(con, f["d1"], f["d2"]):
+            if x["key"] in keys:
+                try:
+                    msg = rasoat.fix(con, x, f.get("u_" + x["key"], ""), f.get("s_" + x["key"], ""))
+                    ok += 1
+                except ValueError as e:
+                    err.append(f"{x['day']} {x['unit']}: {e}")
+        note_op(f"Rà soát: sửa {ok} dòng theo sao kê")
+    if ok:
+        flash(msg if ok == 1 else f"Đã sửa {ok} dòng theo sao kê", "ok")
+    for e in err[:10] or ([] if ok else ["Chưa tích dòng nào, hoặc dòng đó đã được sửa"]):
+        flash(e, "err")
+    return redirect(back)
+
+
+@app.post("/ra-soat/ghi-chu")
+def rs_note():
+    f = request.form
+    ks, st = f.getlist("k"), f.get("status", "")
+    if not ks:
+        flash("Chưa tích dòng nào", "err")
+    elif st in rasoat.STATUS:
+        with db.connect() as con:
+            for k in ks:
+                con.execute("INSERT OR REPLACE INTO rs_note(key,status,reason,user,ts) VALUES(?,?,?,?,?)", (k, st, f.get("reason", "").strip(), safety.user(), safety.now()))
+            note_op(f"Rà soát: ghi kết quả {len(ks)} dòng")
+        flash(f"Đã ghi kết quả {len(ks)} dòng", "ok")
+    return redirect(f.get("back") or url_for("rs_home"))
+
+
+@app.route("/ra-soat/chot", methods=["GET", "POST"])
+def rs_transfer():
+    """Đưa dư nợ đã rà soát sang sổ hàng ngày làm số dư đầu kỳ. Nơi duy nhất Sổ rà soát ghi vào sổ hàng ngày."""
+    with db.connect() as con:
+        day = request.values.get("day") or rasoat.period(con)[1]
+        opened = [x for x in rasoat.issues(con, rasoat.period(con)[0], day) if not x["status"]]
+        con.commit()
+        with db.connect(path=db.DB_PATH) as m:
+            rows = rasoat.plan(con, m, day)
+            lk = safety.lock_to(m)
+    if request.method == "POST":
+        pick = [r for r in rows if r["ok"] and f"{r['service']}|{r['branch']}" in request.form.getlist("k")]
+        locked = lk and (day <= lk or any(r["old_day"] and r["old_day"] <= lk for r in pick))
+        if not pick or request.form.get("sure") != "1" or locked or day > today():
+            flash(f"Sổ hàng ngày đã khóa đến {lk}. Mở khóa sổ hàng ngày trước." if locked else "Ngày chốt không được sau hôm nay" if day > today()
+                  else "Tích đơn vị cần chốt và ô xác nhận trước khi ghi", "err")
+            return redirect(url_for("rs_transfer", day=day))
+        g.book = "main"                              # sao lưu sổ hàng ngày trước khi ghi
+        try:
+            name = safety.backup("truoc")
+            rasoat.transfer(pick, day)
+        finally:
+            g.book = "rs"
+        flash(f"Đã ghi {len(pick)} số dư đầu kỳ đến {day} vào sổ hàng ngày. Bản sao lưu trước khi ghi: {name}. "
+              "Muốn bỏ: về sổ hàng ngày → Nhật ký / Hoàn tác.", "ok")
+        return redirect(url_for("rs_transfer", day=day))
+    return render_template("rasoat_chot.html", rows=rows, day=day, left=Counter((x["service"], x["unit"]) for x in opened), n_nodata=sum(x["type"] in rasoat.NODATA for x in opened), n_open=len(opened), amt_open=sum(x["amt"] for x in opened))
+
+
 # ------------------------------------------------------------------ Sao lưu / khóa sổ
 @app.route("/sao-luu", methods=["GET", "POST"])
 def backup_view():
@@ -2074,7 +2304,7 @@ def backup_view():
                 d = request.form.get("dir2", "").strip().strip('"')
                 if d and not os.path.isdir(d):
                     raise ValueError(f"Không thấy thư mục {d}")
-                db.set_setting("backup_dir2", d)
+                db.set_setting("backup_dir2", d, main=True)
                 flash("Đã lưu thư mục sao lưu thứ hai", "ok")
                 if d:
                     safety.backup("tay")
@@ -2103,8 +2333,8 @@ def backup_view():
     with db.connect() as con:
         lk = safety.lock_to(con)
     prev = (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
-    return render_template("backup.html", rows=safety.list_backups(), dir1=safety.backup_dir(), dir2=db.get_setting("backup_dir2", ""),
-                           err=db.get_setting("backup_err", ""), lk=lk, prev=prev, db_path=os.path.abspath(db.DB_PATH))
+    return render_template("backup.html", rows=safety.list_backups(), dir1=safety.backup_dir(), dir2=db.get_setting("backup_dir2", "", main=True),
+                           err=db.get_setting("backup_err", ""), lk=lk, prev=prev, db_path=os.path.abspath(db.cur_path()))
 
 
 @app.get("/sao-luu/tai/<name>")
@@ -2308,6 +2538,8 @@ def xlsx(fname, title, head, data, sheet=None, more=()):
     if lang() == "en":
         import i18n
         fname = i18n.tr(fname)
+    if db.in_review():
+        fname = "RaSoat_" + fname
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -2316,6 +2548,8 @@ def xlsx(fname, title, head, data, sheet=None, more=()):
 
 
 db.init_db()
+if os.path.exists(db.review_path()):
+    db.init_db(db.review_path())
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))

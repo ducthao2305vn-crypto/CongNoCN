@@ -37,6 +37,9 @@ jobs:
       - name: Kiểm tra báo cáo thu và gạch nợ
         env: { PYTHONUTF8: "1" }
         run: python tests/test_thugach.py
+      - name: Kiểm tra Sổ rà soát
+        env: { PYTHONUTF8: "1" }
+        run: python tests/test_rasoat.py
       - name: EXE 1 file (portable)
         working-directory: CongNoCN
         run: pyinstaller --noconfirm --onefile --windowed --name CongNoCN-Portable --add-data "templates;templates" --add-data "fonts;fonts" desktop.py

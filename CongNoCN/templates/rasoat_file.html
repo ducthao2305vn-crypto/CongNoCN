@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block body %}
+<h2>Kiểm tra cột: {{f.name}}</h2>
+{% if errs %}<div class="flash err">{{errs|length}} ô không đọc được:<ul style="margin:6px 0">{% for e in errs[:12] %}<li>{{e}}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" action="/ra-soat/file/nap"><input type="hidden" name="token" value="{{token}}">
+{% if unknown %}<div class="card"><h3 style="margin-top:0">Tên đơn vị app chưa nhận ra</h3><p class="muted">Chọn đơn vị đúng một lần, các file sau app tự nhớ.</p><table class="nopg nosort"><tr><th>Trong file</th><th class="n">Số dòng</th><th>Là đơn vị</th></tr>
+{% for n,c in unknown %}<tr><td><b>{{n}}</b><input type="hidden" name="an_{{loop.index}}" value="{{n}}"></td><td class="n">{{c}}</td><td><select name="al_{{loop.index}}"><option value="">-- chọn --</option><option value="-">Bỏ qua các dòng này</option>{% for u in units %}<option value="{{u.code}}">{{u.code}} - {{u.name}}</option>{% endfor %}</select></td></tr>{% endfor %}</table></div>{% endif %}
+{% for g in f.groups %}{% set i=loop.index0 %}<div class="card"><label><input type="checkbox" name="use_{{i}}" value="1" {{'checked' if g.use}}> <b>Sheet: {{g.sheets[:12]|join(', ')}}{% if g.sheets|length>12 %} … ({{g.sheets|length}} sheet){% endif %}</b></label>
+<div class="inline" style="margin:10px 0"><label>Dòng tiêu đề<input type="number" min="1" name="hdr_{{i}}" value="{{g.hdr}}" style="width:80px"></label>
+<label>Dịch vụ (nếu file không ghi)<select name="svc_{{i}}"><option value="">-- chọn --</option>{% for s in SERVICES %}<option {{'selected' if s==g.svc}}>{{s}}</option>{% endfor %}</select></label>
+<label>Đơn vị (nếu không có cột đơn vị)<select name="unit_{{i}}"><option value="">Theo tên sheet</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if g.unit and g.unit in u.branches}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
+<label>Tháng (nếu cột ngày chỉ ghi ngày)<input type="month" name="month_{{i}}" value="{{g.month}}"></label>
+{% if 'mx' in g.roles %}<label>Số tiền theo ngày ở tiêu đề là<select name="mx_{{i}}">{% for k,v in [('rev','Doanh thu'),('dep','Tiền nộp'),('bal','Dư nợ cuối ngày')] %}<option value="{{k}}" {{'selected' if g.mxkind==k}}>{{v}}</option>{% endfor %}</select></label>{% endif %}</div>
+<div style="overflow:auto"><table class="nopg nosort" style="font-size:12.5px"><tr><th>Dòng</th>{% for r in g.roles %}{% set j=loop.index0 %}<th style="min-width:110px"><select name="r_{{i}}_{{j}}" style="padding:4px;max-width:150px;{{'border-color:var(--brand)' if r}}">{% for k,v in ROLES %}<option value="{{k}}" {{'selected' if k==r}}>{{v}}</option>{% endfor %}</select></th>{% endfor %}</tr>
+{% for n,r in g.sample %}<tr {% if n==g.hdr %}style="font-weight:700"{% endif %}><td class="muted">{{n}}</td>{% for c in r %}<td>{{ (c|string)[:40]|replace(' 00:00:00','') }}</td>{% endfor %}</tr>{% endfor %}</table></div></div>{% endfor %}
+{% if errs %}<p><label><input type="checkbox" name="skip_err" value="1"> Bỏ qua các ô không đọc được và vẫn nạp phần còn lại</label></p>{% endif %}
+<button>Nạp vào Sổ rà soát</button> <a class="btn g" href="/ra-soat?view=file">Hủy</a></form>
+<p class="muted">Có nhiều cột tiền nộp (mỗi ngân hàng một cột) thì chọn "Tiền nộp" cho tất cả, app lấy tên ngân hàng ở tiêu đề. Dòng tổng cộng được bỏ qua.</p>
+{% endblock %}
