@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Flask, flash, g, session, redirect, render_template, request, send_file, url_for, Response
 
+import chohd
 import db
 import importers
 import ledger
@@ -92,7 +93,7 @@ ACTIONS = {"api_deposit_save": "Lưu tiền nộp", "api_match_set": "Ghép / b�
            "deposits": "Lưu tiền nộp", "deposit_import": "Import tiền nộp từ file", "deposit_delete": "Xóa khoản nộp",
            "upload": "Nạp doanh thu", "upload_run": "Nạp file", "delete_batch": "Xóa lần nạp", "delete_range": "Xóa doanh thu theo khoảng ngày",
            "mapping": "Sửa mapping nhân viên", "branches": "Sửa chi nhánh / số dư đầu", "erp": "Sửa mapping ERP",
-           "import_openings": "Nạp số dư đầu kỳ", "api_pay_dep_alloc": "Gạch hóa đơn", "api_pay_dep_note": "Ghi chú khoản nộp",
+           "import_openings": "Nạp số dư đầu kỳ", "api_pay_dep_alloc": "Gạch hóa đơn", "api_pay_dep_note": "Ghi chú khoản nộp", "api_pay_dep_wait": "Account chờ HĐ",
            "api_pay_dep_unalloc": "Bỏ gạch hóa đơn", "payment_mark": "Ghi nhận chuyển khoản", "payment_unmark": "Bỏ ghi nhận chuyển khoản",
            "holidays_view": "Sửa lịch nghỉ / mốc giờ", "statements": "Sửa sao kê ngân hàng", "uninv_view": "Nạp file chưa lập HĐ",
            "pay_over_release": "Trả tiền từ hóa đơn hủy", "lock_view": "Khóa / mở sổ"}
@@ -357,6 +358,13 @@ def _save_deposit(con, f, dedupe=False, ask=False):
             return None, f"Khoản nộp đã gạch hóa đơn {old['applied']:,.2f}, không sửa xuống {amount:,.2f} được — hãy bỏ gạch bớt hóa đơn trước"
         if (old["service"], old["branch_code"]) != (svc, b["code"]):
             return None, f"Khoản nộp đã gạch hóa đơn {old['applied']:,.2f} — hãy bỏ gạch trước khi đổi đơn vị hoặc dịch vụ"
+    wait = None
+    if f.get("wait") is not None or (old and svc != "PAYMENT"):      # account khách nộp trước, chờ có hóa đơn thì tự gạch
+        try:
+            wait = chohd.parse(f.get("wait"), _parse_amount) if svc == "PAYMENT" else []
+            chohd.check(wait, amount)
+        except ValueError as e:
+            return None, str(e)
     lk = safety.lock_to(con)
     if lk and (min(dt, old["dep_date"]) if old else dt) <= lk and (not old or (
             old["dep_date"], old["branch_code"], old["bank"], old["service"]) != (dt, b["code"], bank, svc) or abs(old["amount"] - amount) > 0.004):
@@ -378,9 +386,12 @@ def _save_deposit(con, f, dedupe=False, ask=False):
     if f.get("id"):
         con.execute("UPDATE deposits SET dep_date=?,dep_time=?,branch_code=?,amount=?,bank=?,service=?,note=? WHERE id=?",
                     vals + (int(f["id"]),))
-        return int(f["id"]), None
-    return con.execute("INSERT INTO deposits(dep_date,dep_time,branch_code,amount,bank,service,note) VALUES(?,?,?,?,?,?,?)",
-                       vals).lastrowid, None
+        i = int(f["id"])
+    else:
+        i = con.execute("INSERT INTO deposits(dep_date,dep_time,branch_code,amount,bank,service,note) VALUES(?,?,?,?,?,?,?)", vals).lastrowid
+    if wait is not None:
+        chohd.save(con, i, wait)
+    return i, None
 
 
 def _parse_time(v):
@@ -406,7 +417,7 @@ def _parse_time(v):
 
 
 def _dep_row(con, i):
-    r = con.execute("SELECT d.*, (SELECT COALESCE(SUM(pm.amount),0) FROM pay_match pm WHERE pm.deposit_id=d.id) applied, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id) n_inv, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
+    r = con.execute("SELECT d.*, (SELECT GROUP_CONCAT(w.account||CASE WHEN w.amount IS NULL THEN '' ELSE '='||printf('%.2f',w.amount) END,'; ') FROM dep_wait w WHERE w.deposit_id=d.id) wait, (SELECT COALESCE(SUM(pm.amount),0) FROM pay_match pm WHERE pm.deposit_id=d.id) applied, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id) n_inv, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
                     "t.tx_date m_date, t.account_no m_acc, t.description m_desc FROM deposits d "
                     "LEFT JOIN branches b ON b.code=d.branch_code LEFT JOIN erp_objects e ON e.code=b.erp_code "
                     "LEFT JOIN dep_match m ON m.deposit_id=d.id LEFT JOIN bank_tx t ON t.id=m.tx_id "
@@ -434,9 +445,11 @@ def api_deposit_save():
         if len(items) > 1:
             note_op(f"Nhập nhiều dòng tiền nộp: {sum(o['ok'] for o in out)} khoản")
         bank.auto_match(con)
+        done = chohd.auto(con) if any(it.get("wait") for it in items) else []
+        info = chohd.report(con, done)[:1] if done else []
         for o in out:
             o["row"] = _dep_row(con, o["row"]) if o["row"] else None
-    return {"results": out}
+    return {"results": out, "info": info}
 
 
 @app.get("/api/ghep/<int:i>")
@@ -481,7 +494,7 @@ def _delete_deposit(con, i):
         return
     note_op(f"Xóa khoản nộp {d0['erp'] or d0['branch_code']} · {d0['amount']:,.2f} · {d0['bank']} · {d0['service']} · {d0['dep_date'][8:]}/{d0['dep_date'][5:7]}"
             + (f" (đang gạch {d0['n_inv']} HĐ)" if d0["n_inv"] else ""))
-    for t in ("pay_match", "dep_match", "dep_nomatch"):
+    for t in ("pay_match", "dep_match", "dep_nomatch", "dep_wait"):
         con.execute(f"DELETE FROM {t} WHERE deposit_id=?", (i,))
     con.execute("DELETE FROM deposits WHERE id=?", (i,))
 
@@ -501,7 +514,7 @@ def deposits():
             d2 = a.get("d2") or today()
         import bank
         bank.auto_match(con)
-        sql = ("SELECT d.*, (SELECT COALESCE(SUM(pm.amount),0) FROM pay_match pm WHERE pm.deposit_id=d.id) applied, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id) n_inv, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
+        sql = ("SELECT d.*, (SELECT GROUP_CONCAT(w.account||CASE WHEN w.amount IS NULL THEN '' ELSE '='||printf('%.2f',w.amount) END,'; ') FROM dep_wait w WHERE w.deposit_id=d.id) wait, (SELECT COALESCE(SUM(pm.amount),0) FROM pay_match pm WHERE pm.deposit_id=d.id) applied, (SELECT COUNT(*) FROM pay_match pm WHERE pm.deposit_id=d.id) n_inv, b.name bname, b.erp_code erp, e.name ename, m.tx_id, m.manual m_manual, "
                "t.tx_date m_date, t.account_no m_acc, t.description m_desc FROM deposits d "
                "LEFT JOIN branches b ON b.code=d.branch_code LEFT JOIN erp_objects e ON e.code=b.erp_code "
                "LEFT JOIN dep_match m ON m.deposit_id=d.id LEFT JOIN bank_tx t ON t.id=m.tx_id "
@@ -537,8 +550,8 @@ def deposits():
 def deposit_template():
     return xlsx("Mau_NhapTienNop.xlsx", "MẪU NHẬP TIỀN NỘP (từ dòng 4; Ngày dd/mm/yyyy; Chi nhánh = mã; Ngân hàng: "
                 + ", ".join(db.BANKS) + "; Dịch vụ: BCCS/PAYMENT)",
-                ["Ngày nộp", "Giờ nộp", "Đơn vị (mã ERP)", "Số tiền", "Ngân hàng", "Dịch vụ", "Ghi chú"],
-                [["01/12/2026", "09:30", "BC01", 1250.0, "BNU", "BCCS", "ví dụ - xóa dòng này"]])
+                ["Ngày nộp", "Giờ nộp", "Đơn vị (mã ERP)", "Số tiền", "Ngân hàng", "Dịch vụ", "Ghi chú", "Account chờ HĐ"],
+                [["01/12/2026", "09:30", "BC01", 1250.0, "BNU", "BCCS", "ví dụ - xóa dòng này", ""]])
 
 
 @app.post("/nop-tien/import")
@@ -564,7 +577,7 @@ def deposit_import():
         return redirect(url_for("deposits"))
     finally:
         _rm(path)
-    keys = {"time": ("giờ", "time", "hour"), "date": ("ngày", "date"), "branch": ("chi nhánh", "branch", "mã cn", "đơn vị", "unit", "erp"),
+    keys = {"wait": ("account chờ", "acc chờ", "awaiting"), "time": ("giờ", "time", "hour"), "date": ("ngày", "date"), "branch": ("chi nhánh", "branch", "mã cn", "đơn vị", "unit", "erp"),
             "amount": ("số tiền", "amount", "tiền"), "bank": ("ngân hàng", "bank"),
             "service": ("dịch vụ", "service"), "note": ("ghi chú", "note", "diễn giải", "description")}
     cols, start = {}, 0
@@ -580,7 +593,7 @@ def deposit_import():
             cols, start = found, i + 1
             break
     if not cols:
-        cols = {"date": 0, "time": 1, "branch": 2, "amount": 3, "bank": 4, "service": 5, "note": 6}
+        cols = {"date": 0, "time": 1, "branch": 2, "amount": 3, "bank": 4, "service": 5, "note": 6, "wait": 7}
     g = lambda r, k: (r[cols[k]] if k in cols and cols[k] < len(r) else "")
     ok, errs, dups, tot, amb = 0, [], 0, 0.0, []
     defbank, defsvc = request.form.get("bank") or "", request.form.get("service") or ""
@@ -599,6 +612,9 @@ def deposit_import():
             item = {"dep_date": dt, "dep_time": g(r, "time"), "branch_code": g(r, "branch"), "amount": g(r, "amount"),
                     "bank": str(g(r, "bank")).strip() or defbank, "service": str(g(r, "service")).strip() or defsvc,
                     "note": g(r, "note")}
+            if str(g(r, "wait")).strip():
+                w = g(r, "wait")
+                item["wait"] = str(int(w)) if isinstance(w, float) and w == int(w) else str(w)
             _, err = _save_deposit(con, item, dedupe=True)
             if err == "DUP":
                 dups += 1
@@ -609,6 +625,8 @@ def deposit_import():
                 tot += _parse_amount(item["amount"])
                 if _ambiguous(item["amount"]):
                     amb.append(f"dòng {n}: '{item['amount']}' = {_parse_amount(item['amount']):,.2f}")
+        for m in chohd.report(con, chohd.auto(con))[:1]:
+            flash(m, "ok" if m[0] == "✓" else "err")
         note_op(f"Import tiền nộp {fs.filename}: {ok} dòng, tổng {tot:,.2f}")
     if amb:
         flash("Kiểm tra lại số tiền app đã hiểu: " + "; ".join(amb[:20]), "err")
@@ -691,6 +709,7 @@ def _import_one(kind, path, name, rev_date=None, seen_days=None):
                            src="TH_CN" if p["branches"] else "CT_NV (mapping NV)")
             elif kind == "PAYMENT":
                 p = importers.import_payment(con, path, name)
+                p["checks"] += chohd.report(con, chohd.auto(con))
                 out.update(date=f"{p['from']} → {p['to']}", total=p["total"], checks=p["checks"], new=p["new_staff"])
             elif kind == "SAOKE":
                 import bank
@@ -840,6 +859,9 @@ def mapping(source):
                                     "WHERE source=? AND staff_code=?", (v or None, v or "", source, k[3:]))
             if source == "BCCS":
                 importers.rebuild_bccs_from_staff(con)
+            else:                                 # HĐ vừa được gán chi nhánh: gạch cho khách nộp trước nếu khớp
+                for m in chohd.report(con, chohd.auto(con)):
+                    flash(m, "ok" if m[0] == "✓" else "err")
             flash("Đã lưu mapping", "ok")
             return redirect(request.full_path)
         only = request.args.get("only") or ("new" if con.execute(
@@ -1227,6 +1249,7 @@ def _dep_state(con, dep_id):
     done = [dict(r) for r in con.execute(
         "SELECT m.invoice_no, m.amount, p.customer, p.contract, p.pay_date, p.amount inv_amount FROM pay_match m "
         "LEFT JOIN payment_rev p ON p.invoice_no=m.invoice_no WHERE m.deposit_id=? ORDER BY p.pay_date", (dep_id,))]
+    d["wait"] = chohd.text(con, dep_id)
     return {"dep": d, "invoices": inv, "done": done}
 
 
@@ -1265,13 +1288,45 @@ def api_pay_dep_note(dep_id):
     return {"msg": "Đã lưu ghi chú", **st} if st else ({"error": "Khoản nộp này không còn (đã bị xóa) — tải lại trang"}, 404)
 
 
+@app.post("/api/pay-dep/<int:dep_id>/cho-hd")
+def api_pay_dep_wait(dep_id):
+    """Ghi account khách nộp trước cho khoản nộp Payment; đã có hóa đơn thì gạch luôn."""
+    with db.connect() as con:
+        st = _dep_state(con, dep_id)
+        if not st:
+            return {"error": "Khoản nộp này không còn (đã bị xóa) — tải lại trang"}, 404
+        try:
+            items = chohd.parse(request.get_json(force=True).get("wait"), _parse_amount)
+            chohd.check(items, st["dep"]["amount"])
+        except ValueError as e:
+            return {"error": str(e)}, 400
+        new = chohd.save(con, dep_id, items)
+        note_op(f"Account chờ HĐ khoản nộp {st['dep']['branch_code']} {st['dep']['dep_date'][8:]}/{st['dep']['dep_date'][5:7]}: "
+                + (", ".join(a for a, _ in items) or "bỏ hết"))
+        done = [x for x in chohd.auto(con) if x[0] == dep_id]
+        st = _dep_state(con, dep_id)
+    msg = "Đã lưu account chờ HĐ" if items else "Đã bỏ account chờ HĐ"
+    if done:
+        msg += f". Đã gạch luôn {len(done)} hóa đơn – {sum(x[3] for x in done):,.2f}"
+    if new:
+        msg += f". Account chưa có trong dữ liệu Payment (đúng nếu là khách mới): {', '.join(new)}"
+    return {"msg": msg, **st}
+
+
+@app.get("/cho-hoa-don")
+def prepaid_view():
+    with db.connect() as con:
+        return render_template("prepaid.html", rows=chohd.waiting(con))
+
+
 @app.delete("/api/pay-dep/<int:dep_id>/<path:inv>")
 def api_pay_dep_unalloc(dep_id, inv):
     with db.connect() as con:
         note_op(f"Bỏ gạch hóa đơn {inv}")
+        acc = chohd.dropped(con, dep_id, inv)
         con.execute("DELETE FROM pay_match WHERE deposit_id=? AND invoice_no=? AND mode='alloc'", (dep_id, inv))
         st = _dep_state(con, dep_id)
-    return {"msg": "Đã bỏ gạch hóa đơn", **st} if st else ({"error": "Khoản nộp này không còn (đã bị xóa) — tải lại trang"}, 404)
+    return {"msg": "Đã bỏ gạch hóa đơn" + (f". Đã bỏ {acc} khỏi account chờ HĐ để app không tự gạch lại" if acc else ""), **st} if st else ({"error": "Khoản nộp này không còn (đã bị xóa) — tải lại trang"}, 404)
 
 
 @app.post("/cuoc-ton/ck")

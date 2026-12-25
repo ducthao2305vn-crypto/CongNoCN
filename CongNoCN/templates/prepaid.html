@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block body %}
+<h2>Khách nộp trước chờ hóa đơn (Payment)</h2>
+<p class="muted">Account ghi ở khoản nộp Payment còn tiền. Khi nạp file Payment có hóa đơn của account, cùng chi nhánh và số tiền nằm trong khoản nộp thì app tự gạch. Dòng đỏ: đã có hóa đơn nhưng cần xem lại.</p>
+{% if rows %}<table><tr><th>Ngày nộp</th><th>Đơn vị</th><th>Ngân hàng</th><th>Account chờ</th><th class="n">Tiền nộp</th><th class="n">Còn dùng được</th><th class="n">Số ngày chờ</th><th>Tình trạng</th><th>Ghi chú</th><th></th></tr>
+{% for r in rows|sort(attribute='status') %}<tr><td>{{r.dep_date}}</td><td>{{r.erp or r.branch_code}} - {{r.bname}}</td><td>{{r.bank}}</td><td><b>{{r.account}}</b></td><td class="n">{{r.amount|m}}</td><td class="n">{{r.avail|m}}</td><td class="n">{{r.days}}</td>
+<td>{% if r.status=='OVER' %}<span class="bad">Hóa đơn lớn hơn số tiền còn lại: {% for i in r.inv[:3] %}{{i.invoice_no}} ({{i.left|m}}){{', ' if not loop.last}}{% endfor %}</span>
+{% elif r.status=='BRANCH' %}<span class="bad">Hóa đơn nằm ở chi nhánh khác: {{ r.other|map('replace', UNMAPPED, 'chưa mapping chi nhánh')|join(', ') }}</span>{% elif r.days>30 %}<span style="color:var(--warn)">Chờ quá 30 ngày – kiểm tra account có gõ đúng không</span>{% else %}Chưa có hóa đơn{% endif %}</td>
+<td>{{r.note or ''}}</td><td><a class="btn g" style="padding:4px 10px" href="/nop-tien?d1={{r.dep_date}}&d2={{r.dep_date}}&f_service=PAYMENT&gach={{r.deposit_id}}">Gạch HĐ</a></td></tr>{% endfor %}</table>
+{% else %}<p>Không có account nào đang chờ hóa đơn.</p>{% endif %}
+{% endblock %}

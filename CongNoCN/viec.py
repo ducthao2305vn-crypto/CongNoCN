@@ -64,9 +64,17 @@ def todo(con, tchk):
     if n:
         add("bad", f"{n} khoản nộp đã nhập nhưng không thấy trên sao kê – {a:,.2f}", _u("/nop-tien", d1=since, d2=today, f_match="no"), "Kiểm tra")
     n, a = con.execute("SELECT COUNT(*), COALESCE(SUM(r),0) FROM (SELECT d.amount-COALESCE((SELECT SUM(m.amount) FROM pay_match m WHERE m.deposit_id=d.id),0) r "
-                       "FROM deposits d WHERE d.service='PAYMENT' AND d.dep_date>=? AND COALESCE(d.pend_note,'')='') WHERE r>0.005", (since,)).fetchone()
+                       "FROM deposits d WHERE d.service='PAYMENT' AND d.dep_date>=? AND COALESCE(d.pend_note,'')='' AND d.id NOT IN (SELECT deposit_id FROM dep_wait)) WHERE r>0.005", (since,)).fetchone()
     if n:
         add("warn", f"{n} khoản nộp Payment chưa gạch hết hóa đơn – còn {a:,.2f}", _u("/nop-tien", d1=since, d2=today, f_service="PAYMENT"), "Gạch HĐ")
+    import chohd
+    ws = chohd.waiting(con)
+    n = sum(w["status"] != "WAIT" for w in ws)
+    if n:
+        add("bad", f"{n} account nộp trước đã có hóa đơn nhưng app không tự gạch được", "/cho-hoa-don", "Xử lý")
+    n = sum(w["status"] == "WAIT" and w["days"] > 30 for w in ws)
+    if n:
+        add("warn", f"{n} account nộp trước chờ hóa đơn quá 30 ngày", "/cho-hoa-don", "Kiểm tra")
     ov = ledger.pay_over(con)
     if ov:
         add("bad", f"{len(ov)} hóa đơn đã hủy / giảm tiền nhưng còn giữ {sum(r['excess'] for r in ov):,.2f} của khoản nộp", "/hd-huy", "Xử lý")

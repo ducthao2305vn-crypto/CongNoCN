@@ -25,6 +25,8 @@ kbd{background:#eee;border:1px solid #bbb;border-radius:3px;padding:0 4px;font-s
 <label>Ghi chú<input id="f_note" autocomplete="off"></label>
 <div><button id="b_save" onclick="save()">Lưu (Enter)</button> <button class="btn g" id="b_cancel" style="display:none" onclick="resetForm()">Hủy sửa (Esc)</button></div>
 </div>
+<div id="waitbox" style="display:none;margin-top:8px"><label style="display:flex;flex-direction:column;font-size:12px;color:#555">Account chờ HĐ (khách nộp trước, chưa có hóa đơn)<input id="f_wait" autocomplete="off" style="max-width:560px" placeholder="dil0049   ·   nhiều account: dil0049=50; bau0012=30"></label>
+<span class="muted">Khi nạp file Payment có hóa đơn của account này, app tự gạch. Trong lúc chờ, tiền được giữ riêng, không trừ vào hóa đơn khác.</span></div>
 <datalist id="brl"></datalist>
 <div id="msg"></div>
 <div class="muted">Cột <b>Sao kê NH</b>: ✓ = khoản nộp đã thấy trên sao kê (tự ghép: cùng ngân hàng, cùng số tiền, lệch ≤3 ngày, chỉ tiền về loại Doanh thu); ✗ = chưa thấy → bấm Ghép để chọn tay. <br><kbd>Enter</kbd> lưu · <kbd>Esc</kbd> hủy sửa · sau khi lưu con trỏ về ô Số tiền, giữ nguyên ngày/chi nhánh/ngân hàng/dịch vụ để nhập tiếp ·
@@ -32,12 +34,12 @@ nút <b>Chép</b> ở mỗi dòng: lấy lại chi nhánh, ngân hàng, dịch v
 chi nhánh chỉ hiện các đơn vị đang BẬT cho dịch vụ (<a href="/chi-nhanh#cfg">cấu hình</a>) ·
 <a href="#" onclick="document.getElementById('bulk').open=true;return false">Nhập nhiều dòng / dán từ Excel</a></div>
 <form method="post" action="/nop-tien/import" enctype="multipart/form-data" class="inline" style="margin-top:8px">
-<label>Import file (.xlsx/.xls/.csv): Ngày | Giờ | Đơn vị | Số tiền | Ngân hàng | Dịch vụ | Ghi chú<input type="file" name="file" accept=".xlsx,.xls,.csv" required></label>
+<label>Import file (.xlsx/.xls/.csv): Ngày | Giờ | Đơn vị | Số tiền | Ngân hàng | Dịch vụ | Ghi chú | Account chờ HĐ<input type="file" name="file" accept=".xlsx,.xls,.csv" required></label>
 <label>NH mặc định (nếu file trống)<select name="bank"><option value="">--</option>{% for x in BANKS %}<option>{{x}}</option>{% endfor %}</select></label>
 <label>DV mặc định<select name="service"><option value="">--</option>{% for x in SERVICES %}<option>{{x}}</option>{% endfor %}</select></label>
 <button>Import</button><a class="btn g" href="/nop-tien/mau">Tải file mẫu</a></form>
 <details id="bulk" style="margin-top:8px"><summary><b>Nhập nhiều dòng (dán từ Excel)</b></summary>
-<p class="muted">Mỗi dòng: <b>Ngày | [Giờ] | Mã ERP (hoặc mã CN) | Số tiền | Ngân hàng | Dịch vụ | Ghi chú</b> (copy các cột từ Excel rồi dán, cách nhau bằng Tab). Bỏ trống Ngày/Ngân hàng/Dịch vụ → lấy theo ô nhập phía trên.</p>
+<p class="muted">Mỗi dòng: <b>Ngày | [Giờ] | Mã ERP (hoặc mã CN) | Số tiền | Ngân hàng | Dịch vụ | Ghi chú | Account chờ HĐ</b> (copy các cột từ Excel rồi dán, cách nhau bằng Tab). Bỏ trống Ngày/Ngân hàng/Dịch vụ → lấy theo ô nhập phía trên.</p>
 <textarea id="bulk_txt" placeholder="01/12/2026	BC01	1250	BNU	BCCS	ghi chú"></textarea><br><button onclick="bulk()">Lưu tất cả</button> <span id="bulk_msg"></span></details>
 </div>
 
@@ -73,14 +75,14 @@ var $=function(i){return document.getElementById(i)};
 var fmt=function(v){return Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
 function fillBr(){var s=$('f_service').value,dl=$('brl');dl.innerHTML='';
- BR.forEach(function(b){if(s=='BCCS'?b.dep_bccs:b.dep_payment){var o=document.createElement('option');o.value=b.code+' - '+b.name;dl.appendChild(o);}});showBr();}
+ BR.forEach(function(b){if(s=='BCCS'?b.dep_bccs:b.dep_payment){var o=document.createElement('option');o.value=b.code+' - '+b.name;dl.appendChild(o);}});$('waitbox').style.display=s=='PAYMENT'?'':'none';showBr();}
 function findBr(v){v=(v||'').trim().toLowerCase();if(!v)return null;var c=v.split(' ')[0];v=v.replace(/^\S+ - /,'');
  var x=BR.find(function(b){return b.code.toLowerCase()==c});if(x)return x;
  var m=BR.filter(function(b){return b.name.toLowerCase().indexOf(v)>=0||b.code.toLowerCase().indexOf(v)>=0});return m.length==1?m[0]:null;}
 function showBr(){var b=findBr($('f_branch').value);$('bname').textContent=b?('✓ '+b.code+' - '+b.name+(b.branch!=b.code?'  (chi nhánh '+b.branch+')':'')):($('f_branch').value?'chưa xác định — gõ thêm hoặc chọn trong danh sách':'');}
 function rowHtml(r){return '<td>'+r.dep_date+(r.dep_time?' <b>'+r.dep_time+'</b>':'')+'</td><td>'+esc(r.branch_code)+' - '+esc(r.bname)+'</td><td class="n">'+fmt(r.amount)+'</td><td>'+r.bank+'</td><td>'+r.service+'</td><td>'+esc(r.note)+pcell(r)+'</td><td>'+mcell(r)+'</td><td class="muted">'+(r.created_at||'')+'</td>'+
  '<td class="acts">'+(r.service=='PAYMENT'?'<button style="background:#8e44ad" title="Chọn hóa đơn được gạch bằng khoản nộp này" onclick="payInv('+r.id+')">Gạch HĐ</button>':'')+'<button title="Chép sang ô nhập: chỉ sửa ngày & số tiền" onclick="copyRow('+r.id+')">Chép</button><button class="btn g" onclick="editRow('+r.id+')">Sửa</button><button class="del" onclick="delRow('+r.id+')">Xóa</button></td>';}
-function pcell(r){if(r.service!='PAYMENT')return '';var ap=r.applied||0,rest=r.amount-ap,pn=r.pend_note?'<div style="font-size:12px;color:#8e44ad">📝 '+esc(r.pend_note)+'</div>':'';
+function pcell(r){if(r.service!='PAYMENT')return '';var ap=r.applied||0,rest=r.amount-ap,pn=(r.wait&&rest>0.005?'<div style="font-size:12px;color:#155EEF">⏳ chờ HĐ: '+esc(r.wait)+'</div>':'')+(r.pend_note?'<div style="font-size:12px;color:#8e44ad">📝 '+esc(r.pend_note)+'</div>':'');
  if(ap<0.005)return '<div class="bad" style="font-size:12px">chưa gạch HĐ nào · còn '+fmt(rest)+'</div>'+pn;
  return '<div style="font-size:12px"><span class="ok">đã gạch '+fmt(ap)+' ('+r.n_inv+' HĐ)</span> · '+(rest>0.005?'<span style="color:#d68910">còn dư '+fmt(rest)+'</span>':'<span class="ok">hết</span>')+'</div>'+pn;}
 function mcell(r){if(!HAS_STMT)return '<span class="muted">chưa nạp sao kê</span>';
@@ -127,17 +129,22 @@ function buildPay(){var b=$('paybox');
  $('p_body').addEventListener('click',function(e){var tr=e.target.closest('tr[data-no]');if(!tr)return;tgPay(tr.dataset.no);});
  drawHead('');drawList();setTimeout(function(){$('pf_acc').focus()},50);}
 function savePNote(){if(!confirm('Lưu ghi chú cho khoản nộp này?'))return;fetch('/api/pay-dep/'+PB.id+'/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note:$('p_pnote').value})}).then(function(r){return r.json()}).then(function(j){afterPay(j,true);});}
+function saveWait(){var w=$('p_wait').value.trim();if(!confirm(w?'Lưu account chờ HĐ: '+w+'?\nHóa đơn còn nợ của account này (nếu đã có) sẽ được gạch luôn.':'Bỏ hết account chờ HĐ của khoản nộp này?'))return;
+ fetch('/api/pay-dep/'+PB.id+'/cho-hd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({wait:w})}).then(function(r){return r.json()}).then(function(j){afterPay(j,true);});}
 function closePay(){$('paybox').style.display='none';}
 function drawHead(note){var d=PB.dep;
  $('p_head').innerHTML='<p style="margin:6px 0"><b>'+d.dep_date+' · '+esc(d.branch_code)+' · '+d.bank+'</b> · số tiền <b>'+fmt(d.amount)+'</b> · <span class="ok">còn chưa gạch <b>'+fmt(d.remain)+'</b></span>'+(d.note?' · <i>'+esc(d.note)+'</i>':'')+'</p>'+
   '<div style="display:flex;gap:6px;align-items:center;margin:4px 0 6px"><label style="font-size:12px;color:#555">Ghi chú phần chưa gạch</label>'+
   '<input id="p_pnote" style="flex:1" value="'+esc(d.pend_note||'')+'" placeholder="VD: còn 440 chờ KH nghiệm thu HĐ 00045/BC19 tháng 12; KH trả trước…">'+
   '<button class="btn g" id="p_pnote_save">Lưu ghi chú</button></div>'+
+  '<div style="display:flex;gap:6px;align-items:center;margin:4px 0 6px"><label style="font-size:12px;color:#555">Account chờ HĐ (khách nộp trước)</label>'+
+  '<input id="p_wait" style="flex:1" value="'+esc(d.wait||'')+'" placeholder="dil0049   ·   nhiều account: dil0049=50; bau0012=30" autocomplete="off">'+
+  '<button class="btn g" id="p_wait_save">Lưu account chờ</button></div>'+
   (PB.invoices.length?'':'<div class="flash err">Chi nhánh '+esc(d.branch_code)+' không có hóa đơn Payment nào còn nợ. Hóa đơn được gắn chi nhánh theo <b>user gạch nợ</b> (Cấu hình → Mapping Payment) — kiểm tra user của các hóa đơn có đang map vào '+esc(d.branch_code)+' không, hoặc khoản nộp đang chọn sai đơn vị.</div>');
  $('p_msg').innerHTML=note?'<div class="flash ok">'+esc(note)+'</div>':'';
  $('p_done').innerHTML=PB.done.length?'<details '+(PB.done.length<=8?'open':'')+'><summary><b>Hóa đơn đã gạch bằng khoản nộp này ('+PB.done.length+' – '+fmt(PB.done.reduce(function(a,x){return a+x.amount},0))+')</b></summary><table style="font-size:13px"><tr><th>Ngày gạch nợ</th><th>Hợp đồng</th><th>Khách hàng</th><th>Số HĐ</th><th class="n">Giá trị HĐ</th><th class="n">Đã gạch</th><th></th></tr>'+
   PB.done.map(function(x){return '<tr><td>'+(x.pay_date||'')+'</td><td>'+esc(x.contract)+'</td><td>'+esc(x.customer)+'</td><td>'+esc(x.invoice_no)+'</td><td class="n">'+fmt(x.inv_amount||0)+'</td><td class="n ok">'+fmt(x.amount)+'</td><td><button class="del" data-un="'+esc(x.invoice_no)+'">bỏ</button></td></tr>'}).join('')+'</table></details>':'';
- $('p_pnote_save').onclick=savePNote;$('p_pnote').onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();savePNote();}};
+ $('p_wait_save').onclick=saveWait;$('p_wait').onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();saveWait();}};$('p_pnote_save').onclick=savePNote;$('p_pnote').onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();savePNote();}};
  $('p_done').querySelectorAll('button[data-un]').forEach(function(bt){bt.onclick=function(){unPay(bt.dataset.un)}});}
 function drawList(){var d=PB.dep,rem=d.remain,sel=0,pre={};
  PSEL.forEach(function(no){var x=PB.invoices.find(function(i){return i.invoice_no==no});if(!x)return;var a=Math.min(Math.max(rem,0),x.left);rem-=a;sel+=x.left;pre[no]=a;});
@@ -162,7 +169,7 @@ function drawList(){var d=PB.dep,rem=d.remain,sel=0,pre={};
   [[1,'«'],[PPG-1,'‹'],[PPG+1,'›'],[npg,'»']].forEach(function(a){h+='<button type="button" class="btn-s" style="padding:4px 10px" '+(a[0]<1||a[0]>npg||a[0]==PPG?'disabled':'')+' onclick="PPG='+a[0]+';drawList();$(\'p_cnt\').scrollIntoView()">'+a[1]+'</button> ';});}
  $('p_more').innerHTML=h;}
 function tgPay(no){var i=PSEL.indexOf(no);if(i>=0)PSEL.splice(i,1);else PSEL.push(no);drawList();}
-function syncRow(){var r=ROWS.find(function(x){return x.id==PB.id});if(r&&PB.dep){r.applied=PB.dep.amount-PB.dep.remain;r.n_inv=PB.done.length;r.pend_note=PB.dep.pend_note;render();}}
+function syncRow(){var r=ROWS.find(function(x){return x.id==PB.id});if(r&&PB.dep){r.applied=PB.dep.amount-PB.dep.remain;r.n_inv=PB.done.length;r.pend_note=PB.dep.pend_note;r.wait=PB.dep.wait;render();}}
 function afterPay(j,keep){if(!j.dep){alert(j.error||'Lỗi');return;}var id=PB.id;PB=j;PB.id=id;if(!keep)PSEL=[];syncRow();drawHead(j.msg||j.error);drawList();}
 function doPay(){if(!PSEL.length){alert('Chưa tích hóa đơn nào');return;}if(!confirm('Xác nhận GẠCH '+PSEL.length+' hóa đơn vào khoản nộp này?\n'+PSEL.slice(0,10).join(', ')+(PSEL.length>10?' …':'')))return;$('p_go').disabled=true;$('p_go').textContent='Đang ghi nhận…';
  fetch('/api/pay-dep/'+PB.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invoices:PSEL})}).then(function(r){return r.json()}).then(function(j){afterPay(j);$('paybox').scrollTop=0;});}
@@ -175,12 +182,12 @@ function render(){var tb=document.querySelector('#tbl tbody');tb.innerHTML='';va
  var sv={};ROWS.forEach(function(r){sv[r.service]=(sv[r.service]||0)+r.amount});
  $('sums').innerHTML=Object.keys(sv).sort().map(function(k){return '<div><b>'+k+'</b>: '+fmt(sv[k])+'</div>'}).join('')+Object.keys(by).sort().map(function(k){return '<div class="muted">'+k+': '+fmt(by[k])+'</div>'}).join('');}
 function setForm(r,keepDate){$('f_id').value=r.id||'';if(!keepDate){$('f_date').value=r.dep_date||$('f_date').value;$('f_time').value=r.dep_time||'';}var u=BR.find(function(x){return x.branches.indexOf(r.branch_code)>=0});$('f_branch').value=u?(u.code+' - '+u.name):(r.branch_code||'');$('f_amount').value=r.amount!=null?r.amount:'';
- $('f_bank').value=r.bank||$('f_bank').value;$('f_service').value=r.service||$('f_service').value;$('f_note').value=r.note||'';fillBr();}
+ $('f_bank').value=r.bank||$('f_bank').value;$('f_service').value=r.service||$('f_service').value;$('f_note').value=r.note||'';$('f_wait').value=r.wait||'';fillBr();}
 function copyRow(id){var r=ROWS.find(function(x){return x.id==id});resetForm(true);setForm({branch_code:r.branch_code,bank:r.bank,service:r.service,note:r.note},true);
  msg('Đã chép '+(r.erp||r.branch_code)+' · '+r.bank+' · '+r.service+' — nhập ngày & số tiền rồi Enter','ok');$('f_date').focus();}
 function editRow(id){var r=ROWS.find(function(x){return x.id==id});setForm(r);$('b_save').textContent='Lưu sửa (Enter)';$('b_cancel').style.display='';
  document.querySelectorAll('tr.edit').forEach(function(t){t.classList.remove('edit')});$('r'+id).classList.add('edit');$('f_amount').focus();$('f_amount').select();window.scrollTo(0,0);}
-function resetForm(keep){$('f_id').value='';$('f_amount').value='';$('f_time').value='';if(!keep){$('f_note').value='';}$('b_save').textContent='Lưu (Enter)';$('b_cancel').style.display='none';
+function resetForm(keep){$('f_id').value='';$('f_amount').value='';$('f_wait').value='';$('f_time').value='';if(!keep){$('f_note').value='';}$('b_save').textContent='Lưu (Enter)';$('b_cancel').style.display='none';
  document.querySelectorAll('tr.edit').forEach(function(t){t.classList.remove('edit')});}
 function msg(t,c){$('msg').textContent=t;$('msg').className=c=='ok'?'ok':'bad';}
 function post(items){return fetch('/api/nop-tien',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(items)}).then(function(r){return r.json()});}
@@ -189,14 +196,14 @@ function upsert(row){row._new=true;var i=ROWS.findIndex(function(x){return x.id=
 function save(){var b=findBr($('f_branch').value);if(!b){msg('Chưa chọn đúng chi nhánh','err');$('f_branch').focus();return;}
  if(!$('f_amount').value.trim()){msg('Chưa nhập số tiền','err');$('f_amount').focus();return;}
  var raw=$('f_amount').value,val=amt(raw);if(isNaN(val)){msg('Không đọc được số tiền: '+raw,'err');$('f_amount').focus();return;}
- var it={tx_id:FROMTX,id:$('f_id').value||null,dep_date:$('f_date').value,dep_time:$('f_time').value,branch_code:b.branch,amount:val,bank:$('f_bank').value,service:$('f_service').value,note:$('f_note').value};
- var _bn=$('f_branch').value;if(!confirm((it.id?'Xác nhận SỬA':'Xác nhận LƯU')+' khoản nộp:\n'+_bn+'\nSố tiền: '+fmt(val)+(amb(raw)?'   ⚠ bạn gõ '+raw+', app hiểu là '+fmt(val):'')+' · '+it.bank+' · '+it.service+'\nNgày: '+it.dep_date+(it.dep_time?' '+it.dep_time:'')))return;
+ var it={tx_id:FROMTX,id:$('f_id').value||null,dep_date:$('f_date').value,dep_time:$('f_time').value,branch_code:b.branch,amount:val,bank:$('f_bank').value,service:$('f_service').value,note:$('f_note').value};if(it.service=='PAYMENT')it.wait=$('f_wait').value.trim();
+ var _bn=$('f_branch').value;if(!confirm((it.id?'Xác nhận SỬA':'Xác nhận LƯU')+' khoản nộp:\n'+_bn+'\nSố tiền: '+fmt(val)+(amb(raw)?'   ⚠ bạn gõ '+raw+', app hiểu là '+fmt(val):'')+' · '+it.bank+' · '+it.service+'\nNgày: '+it.dep_date+(it.dep_time?' '+it.dep_time:'')+(it.wait?'\nAccount chờ HĐ: '+it.wait:'')))return;
  $('b_save').disabled=true;
  function send(){post(it).then(function(res){$('b_save').disabled=false;var r=res.results[0];
   if(r.ask){if(confirm('⚠ '+r.error+'\nVẫn lưu?')){it.force=1;$('b_save').disabled=true;send();}else msg('Chưa lưu: '+r.error,'err');return;}
   if(!r.ok){msg('LỖI: '+r.error,'err');return;}
   if(FROMTX){STMT=STMT.filter(function(t){return t.id!=FROMTX});FROMTX=null;renderStmt();}
-  upsert(r.row);render();msg((it.id?'Đã sửa ':'Đã lưu ')+fmt(r.row.amount)+' · '+(r.row.erp||r.row.branch_code)+' · '+r.row.bank+' · '+r.row.service+' · '+r.row.dep_date+(r.row.dep_time?' '+r.row.dep_time:''),'ok');
+  upsert(r.row);render();msg((it.id?'Đã sửa ':'Đã lưu ')+fmt(r.row.amount)+' · '+(r.row.erp||r.row.branch_code)+' · '+r.row.bank+' · '+r.row.service+' · '+r.row.dep_date+(r.row.dep_time?' '+r.row.dep_time:'')+(res.info&&res.info.length?' · '+res.info[0]:''),'ok');
   var wasEdit=!!it.id;resetForm(true);if(wasEdit){$('f_note').value='';}
   localStorage.setItem('dep_last',JSON.stringify({bank:it.bank,service:it.service}));$('f_amount').focus();})
  .catch(function(e){$('b_save').disabled=false;msg('Lỗi kết nối: '+e,'err')});}
@@ -205,15 +212,16 @@ function delRow(id){var r=ROWS.find(function(x){return x.id==id});if(!confirm('X
  fetch('/api/nop-tien/'+id,{method:'DELETE'}).then(function(x){return x.json()}).then(function(j){if(!j.ok){msg('LỖI: '+(j.error||j.results[0].error),'err');return;}ROWS=ROWS.filter(function(x){return x.id!=id});render();msg('Đã xóa','ok');});}
 function bulk(){var lines=$('bulk_txt').value.split(/\r?\n/).filter(function(l){return l.trim()});
  var items=lines.map(function(l){var c=l.split('\t');if(c.length<3)c=l.split(/;|,(?=\s*[A-Za-z])/);var tm='';if(c[1]&&/^\s*\d{1,2}[:h.]\d{2}\s*$/.test(c[1])){tm=c[1].trim();c.splice(1,1);}
-  return {_bulk:1,dep_time:tm,dep_date:(c[0]||'').trim()||$('f_date').value,branch_code:(c[1]||'').trim(),amount:(c[2]||'').trim(),bank:(c[3]||'').trim()||$('f_bank').value,service:(c[4]||'').trim()||$('f_service').value,note:(c[5]||'').trim()}});
+  return {_bulk:1,dep_time:tm,dep_date:(c[0]||'').trim()||$('f_date').value,branch_code:(c[1]||'').trim(),amount:(c[2]||'').trim(),bank:(c[3]||'').trim()||$('f_bank').value,service:(c[4]||'').trim()||$('f_service').value,note:(c[5]||'').trim(),wait:(c[6]||'').trim()||null}});
  if(!items.length)return;var tt=0,ab=[],bd=[];items.forEach(function(x,i){var v=amt(x.amount);if(isNaN(v))bd.push(i+1);else tt+=v;if(amb(x.amount))ab.push(x.amount+' = '+fmt(v));});
  if(!confirm('Xác nhận LƯU '+items.length+' dòng tiền nộp?\nTổng tiền: '+fmt(tt)+(ab.length?'\n⚠ Kiểm tra số tiền: '+ab.slice(0,8).join('; ')+(ab.length>8?' …':''):'')+(bd.length?'\n⚠ Không đọc được số tiền ở dòng '+bd.join(', '):'')))return;post(items).then(function(res){var ok=0,errs=[];res.results.forEach(function(r,i){if(r.ok){ok++;upsert(r.row);}else errs.push('Dòng '+(i+1)+': '+r.error)});
   render();$('bulk_msg').innerHTML='<span class="ok">Lưu '+ok+'/'+items.length+' dòng</span>'+(errs.length?'<br><span class="bad">'+errs.map(esc).join('<br>')+'</span>':'');
   $('bulk_txt').value=lines.filter(function(l,i){return !res.results[i].ok}).join('\n');});}
-document.addEventListener('keydown',function(e){if(e.target.closest&&e.target.closest('#frm')){if(e.key=='Enter'){e.preventDefault();save();}if(e.key=='Escape'){resetForm();}}});
+document.addEventListener('keydown',function(e){if(e.target.closest&&e.target.closest('#frm,#waitbox')){if(e.key=='Enter'){e.preventDefault();save();}if(e.key=='Escape'){resetForm();}}});
 $('f_service').addEventListener('change',fillBr);$('f_branch').addEventListener('input',showBr);
 $('f_branch').addEventListener('change',function(){var b=findBr(this.value);if(b){this.value=b.code+' - '+b.name;showBr();$('f_amount').focus();}});
 var last=JSON.parse(localStorage.getItem('dep_last')||'{}');if(!"{{bank}}"&&last.bank)$('f_bank').value=last.bank;if(!"{{service}}"&&last.service)$('f_service').value=last.service;
 fillBr();render();renderStmt();if(EDIT){ROWS.find(function(x){return x.id==EDIT.id})||ROWS.unshift(EDIT);render();editRow(EDIT.id);}else $('f_branch').focus();
+{% if args.gach %}payInv({{args.gach|int}});{% endif %}
 </script>
 {% endblock %}
