@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% block body %}{% set vi = LANG=='vi' %}
+{% macro step(n, title, body, url, act) %}<div class="card" style="display:flex;gap:14px;align-items:flex-start;margin-bottom:10px;padding:12px 16px"><b style="background:var(--brand);color:#fff;border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;flex:none">{{n}}</b>
+<div style="flex:1"><b>{{title}}</b><div>{{body}}</div></div><a class="btn g" href="{{url}}">{{act}} →</a></div>{% endmacro %}
+{% macro qa(q, a, url='', act='') %}<details class="card" style="margin-bottom:8px;padding:10px 16px"><summary><b>{{q}}</b></summary><p style="margin:8px 0 2px">{{a}}</p>{% if url %}<a href="{{url}}">{{act}} →</a>{% endif %}</details>{% endmacro %}
+<div style="max-width:900px">
+{% if vi %}<h2>Hướng dẫn sử dụng</h2>
+<h3>Việc làm mỗi ngày</h3>
+{{step(1,'Nạp file của ngày hôm qua','Kéo thả cùng lúc file BCCS, Payment và sao kê. App tự nhận loại, cho xem trước rồi mới nạp.','/nap-doanh-thu','Nạp file')}}
+{{step(2,'Nhập tiền chi nhánh nộp','Khoản đã về ngân hàng: chọn đơn vị ngay tại dòng sao kê rồi lưu nhiều khoản một lần. Khoản chưa có trên sao kê: nhập ở ô phía trên.','/nop-tien','Nhập tiền')}}
+{{step(3,'Xem ai chưa nộp đủ','Đối chiếu doanh thu đến hạn hôm nay với tiền đã nộp.','/nop-hom-nay','Kiểm tra')}}
+{{step(4,'Gửi nhắc nợ','Bấm Copy ảnh hoặc Copy chữ rồi dán vào WhatsApp / email. App ghi lại đơn vị nào đã nhắc.','/nhac-no','Nhắc nộp')}}
+{{step(5,'Xử lý hết mục "Việc cần làm hôm nay"','Bấm nút ở từng dòng để tới đúng chỗ cần xử lý.','/','Tổng quan')}}
+<h3>Khi gặp vướng mắc</h3>
+{{qa('Lỡ nhập sai hoặc xóa nhầm','Bấm "Hoàn tác" trên thanh đen ở cuối màn hình ngay sau khi lưu. Nếu thanh đã tắt, mở Nhật ký để hoàn tác.','/nhat-ky','Mở Nhật ký')}}
+{{qa('Khoản nộp báo "Chưa thấy" trên sao kê','Sao kê ngày đó chưa nạp, hoặc số tiền / ngân hàng nhập khác với sao kê. Kiểm tra lại, hoặc bấm Ghép để chọn giao dịch bằng tay.','/doi-chieu','Mở Đối chiếu NH')}}
+{{qa('Đã nhập tiền Payment nhưng hóa đơn vẫn còn nợ','Ở dòng khoản nộp, bấm "Gạch HĐ" và chọn hóa đơn. Nếu hóa đơn không hiện, kiểm tra nhân viên gạch nợ đã được gán đúng chi nhánh chưa.','/mapping/PAYMENT','Mở Mapping Payment')}}
+{{qa('Khách nộp trước, chưa có hóa đơn','Khi nhập khoản nộp, chọn dịch vụ PAYMENT và điền account khách. Lúc nạp file có hóa đơn của account đó, app tự gạch.','/cho-hoa-don','Xem khách nộp trước')}}
+{{qa('Doanh thu một ngày bị sai hoặc thiếu','Xuất lại file từ hệ thống rồi nạp lại: dữ liệu ngày đó được thay mới, không bị cộng hai lần.','/kiem-tra-import','Kiểm tra sai lệch import')}}
+{{qa('Báo "đã khóa sổ"','Ngày bạn nhập thuộc kỳ đã khóa. Kiểm tra lại ngày; nếu đúng là phải sửa kỳ cũ thì báo người quản lý mở khóa.')}}
+<h3>Mẹo làm nhanh</h3>
+<div class="card"><p><kbd>Ctrl</kbd> + <kbd>K</kbd>: tìm mã đơn vị, tên khách, account, số hóa đơn, số tiền, ngày hoặc tên chức năng.</p>
+<p>Nhấn đúp vào một ô trong bảng: xem dữ liệu liên quan.</p><p>Bấm tiêu đề cột: sắp xếp. Bấm lần nữa: đảo chiều.</p><p>Ở màn hình Nhập tiền nộp: <kbd>Enter</kbd> để lưu, nút Chép để lấy lại thông tin của khoản cũ.</p></div>
+{% else %}<h2>User guide</h2>
+<h3>Every day</h3>
+{{step(1,"Import yesterday's files",'Drop the BCCS, Payment and bank statement files together. The app detects each type and shows a preview before importing.','/nap-doanh-thu','Import')}}
+{{step(2,'Enter branch deposits','Money already in the bank: pick the unit on the statement line and save many at once. Not on the statement yet: use the form at the top.','/nop-tien','Deposits')}}
+{{step(3,'See who has not paid in full','Compares revenue due today with money deposited.','/nop-hom-nay','Check')}}
+{{step(4,'Send reminders','Use Copy image or Copy text, then paste into WhatsApp / email. The app records which units were reminded.','/nhac-no','Reminders')}}
+{{step(5,'Clear the to-do list','Each line has a button that opens the right screen.','/','Dashboard')}}
+<h3>Common problems</h3>
+{{qa('I saved or deleted something by mistake','Click Undo on the black bar at the bottom right after saving. If the bar is gone, undo from the activity log.','/nhat-ky','Open the log')}}
+{{qa('A deposit is not found on the statement','The statement for that day is not imported, or the amount / bank differs. Check it, or match the transaction by hand.','/doi-chieu','Open bank reconciliation')}}
+{{qa('Payment money entered but the invoice is still open','Open the deposit line and select its invoices. If the invoice is not listed, check that its collector is mapped to the right branch.','/mapping/PAYMENT','Open Payment mapping')}}
+{{qa('The customer paid before the invoice exists','Choose service PAYMENT and enter the customer account on the deposit. The invoice is settled automatically when it is imported.','/cho-hoa-don','See prepaid customers')}}
+{{qa('Revenue of a day is wrong or missing','Export the file again and re-import it: that day is replaced, never added twice.','/kiem-tra-import','Check import differences')}}
+{{qa('The period is locked','The date belongs to a locked period. Check the date; if the old period must change, ask your manager to unlock it.')}}
+<h3>Tips</h3>
+<div class="card"><p><kbd>Ctrl</kbd> + <kbd>K</kbd>: find a unit, customer, account, invoice, amount, date or screen.</p><p>Double-click a table cell to see related data.</p><p>Click a column header to sort; click again to reverse.</p><p>On the Deposits screen press <kbd>Enter</kbd> to save.</p></div>{% endif %}
+</div>{% endblock %}

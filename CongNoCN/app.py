@@ -448,7 +448,17 @@ def api_deposit_save():
     with db.connect() as con:
         import bank
         for it in items:
-            i, err = _save_deposit(con, it, dedupe=bool(it.get("_bulk")), ask=not it.get("_bulk"))
+            if it.get("tx_id") and con.execute("SELECT 1 FROM dep_match WHERE tx_id=? AND deposit_id<>?", (it["tx_id"], it.get("id") or 0)).fetchone():
+                out.append({"ok": False, "error": "Giao dịch này đã có khoản nộp ghép rồi (có thể người khác vừa nhập) — tải lại trang", "ask": False, "row": None})
+                continue
+            if it.get("tx_id") and it.get("_bulk"):        # nhập nhiều khoản từ sao kê: khoản đã gõ tay mà chưa ghép thì không tạo thêm
+                bc = ledger.resolve_unit(con, str(it.get("branch_code", "")).strip())
+                old = con.execute("SELECT dep_date FROM deposits WHERE branch_code=? AND bank=? AND ABS(amount-?)<0.005 AND ABS(julianday(dep_date)-julianday(?))<=3 "
+                                  "AND id NOT IN (SELECT deposit_id FROM dep_match)", (bc, it.get("bank"), _parse_amount(it.get("amount", 0)), it.get("dep_date"))).fetchone()
+                if old:
+                    out.append({"ok": False, "error": f"Đã có khoản nộp cùng số tiền ngày {old[0][8:]}/{old[0][5:7]} chưa ghép sao kê — hãy bấm Ghép ở khoản đó, hoặc Nhập riêng nếu là khoản khác", "ask": False, "row": None})
+                    continue
+            i, err = _save_deposit(con, it, dedupe=bool(it.get("_bulk") and not it.get("tx_id")), ask=not it.get("_bulk"))
             if err == "DUP":
                 err = "Trùng khoản nộp đã có (bỏ qua)"
             if i and it.get("tx_id"):                     # nhập từ giao dịch sao kê: ghép luôn
@@ -555,6 +565,7 @@ def deposits():
             "SELECT t.id, t.tx_date, t.credit, t.description, t.note, t.account_no, t.erp_code, a.bank FROM bank_tx t "
             "JOIN bank_accounts a ON a.account_no=t.account_no WHERE t.cls='DT' AND t.credit>0 AND t.tx_date BETWEEN ? AND ? "
             "AND t.id NOT IN (SELECT tx_id FROM dep_match) ORDER BY t.tx_date, t.id", (d1, d2))]
+        bank.suggest(con, stmt_open, allb)
         has_stmt = con.execute("SELECT 1 FROM bank_tx LIMIT 1").fetchone() is not None
         return render_template("deposits.html", stmt_open=stmt_open, has_stmt=has_stmt, rows=rows, d1=d1, d2=d2, allb=allb, edit=edit, args=a,
                                today=today(), bank=a.get("bank", ""), service=a.get("service", ""))
@@ -1479,7 +1490,13 @@ def remind_view():
         c["text"] = ftxt(c, lang(), view) if kind == "BCCS" else ftxt(c, lang())
         c["wa"], c["mail"] = msgs.bccs(c, lang(), view) if kind == "BCCS" else msgs.payment(c, lang())
         c["rem"] = _reminded(kind, c["code"])
-    return render_template("remind.html", cards=cards, d1=d1, d2=d2, unit=unit or "", units=units, kind=kind, op=op,
+    miss, last = [], None
+    if kind == "BCCS":
+        import viec
+        with db.connect() as con:
+            miss = viec.dm(viec.missing_days(con, (date.fromisoformat(d1) - timedelta(days=14)).isoformat(), d2))   # thiếu ngày trước kỳ thì dư nợ cũng sai
+            last = con.execute("SELECT MAX(rev_date) FROM bccs_days").fetchone()[0]
+    return render_template("remind.html", miss=miss, last=last, cards=cards, d1=d1, d2=d2, unit=unit or "", units=units, kind=kind, op=op,
                            view=view,
                            qs=f"kind={kind}&d1={d1}&d2={d2}&op={'1' if op else '0'}")
 
@@ -1631,13 +1648,15 @@ def today_view():
     day = request.args.get("day") or today()
     with db.connect() as con:
         rows, info = ledger.today_check(con, day)
+        import viec
+        miss = viec.dm(viec.missing_days(con, (date.fromisoformat(day) - timedelta(days=7)).isoformat(), (date.fromisoformat(day) - timedelta(days=1)).isoformat()))
     if request.args.get("xlsx"):
         data = [[r["code"], r["name"], ", ".join(r["days"]), r["need"], r["on_time"], r["paid"], r["left"],
                  r["status"], r["old_left"]] for r in rows]
         return xlsx(f"NopHomNay_{day}.xlsx", f"KIỂM TRA NỘP TIỀN BCCS NGÀY {day}",
                     ["Mã ERP", "Đơn vị", "Doanh thu các ngày bán", "Phải nộp hôm nay", "Đã nộp đúng giờ",
                      "Đã nộp", "Còn thiếu", "Trạng thái", "Nợ cũ quá hạn"], data)
-    return render_template("today.html", rows=rows, info=info, day=day)
+    return render_template("today.html", miss=miss, rows=rows, info=info, day=day)
 
 
 # ------------------------------------------------------------------ Tuân thủ nộp tiền BCCS
@@ -1993,6 +2012,18 @@ def audit_xlsx():
     buf.seek(0)
     return send_file(buf, as_attachment=True, download_name=f"KiemTraImport_{res['kind']}_{res['d1']}_{res['d2']}.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.get("/huong-dan")
+def help_page():
+    return render_template("help.html")
+
+
+@app.get("/api/tim")
+def api_search():
+    import lienket
+    with db.connect() as con:
+        return {"sections": lienket.search(con, request.args.get("q", ""))}
 
 
 @app.get("/api/lien-ket")

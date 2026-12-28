@@ -30,6 +30,7 @@
 {% if kind=='BCCS' %}<label>Kiểu phiếu<select name="view" onchange="this.form.submit()"><option value="period" {{'selected' if view=='period'}}>1. Doanh thu kỳ đã nộp chưa?</option><option value="balance" {{'selected' if view=='balance'}}>2. Đầu kỳ – đã nộp – còn lại</option><option value="timeline" {{'selected' if view=='timeline'}}>3. Diễn biến theo ngày (đầu kỳ → N → N+1 …)</option><option value="full" {{'selected' if view=='full'}}>Đầy đủ (như cũ)</option></select></label>{% endif %}
 {% if kind=='PAYMENT' %}<label>Kiểu ảnh<select name="view" onchange="this.form.submit()"><option value="inv" {{'selected' if view=='inv'}}>Theo hóa đơn / account (như cũ)</option><option value="day" {{'selected' if view=='day'}}>Còn nợ theo từng ngày</option><option value="acc" {{'selected' if view=='acc'}}>Gộp theo tài khoản</option></select></label>{% endif %}
 </form>
+{% if miss %}<div class="flash err">⚠ Chưa nạp file BCCS ngày {{ miss|join(', ') }}. Số liệu dưới đây chưa đủ, đừng gửi nhắc nợ trước khi nạp. <a href="/nap-doanh-thu">Nạp file →</a> {% if last and last!=d2 %}· <a href="?kind=BCCS&d1={{last}}&d2={{last}}">Xem ngày gần nhất có dữ liệu ({{last[8:]}}/{{last[5:7]}}) →</a>{% endif %}</div>{% endif %}
 {% if kind=='BCCS' and cards %}
 {% set stx = {'OK':('✓ Đã nộp đủ','#067647'),'LATE':('⏰ Đủ (trễ)','#A15C07'),'PART':('◐ Nộp thiếu','#A15C07'),'NOPAY':('✗ Chưa nộp','#D92D20'),'NONE':('Không có DT','#717680')} %}
 {% set notpaid = cards|selectattr('p_status','in',['NOPAY','PART'])|list %}

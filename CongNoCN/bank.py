@@ -393,3 +393,21 @@ def candidates(con, dep_id, days=10):
         "ORDER BY ABS(t.credit-?), ABS(julianday(t.tx_date)-julianday(?))",
         (d["bank"], d["dep_date"], days, d["dep_date"], days, d["amount"], d["dep_date"])).fetchall()
     return [dict(r) for r in rows][:30]
+
+
+def _payer(desc):
+    """Phần chữ của diễn giải (bỏ số, ngày, ký hiệu) để nhận ra cùng một người nộp."""
+    return " ".join(re.sub(r"[\W\d_]+", " ", desc or "").lower().split())
+
+
+def suggest(con, txs, units):
+    """Gợi ý đơn vị cho giao dịch chưa nhập: đơn vị đã chọn khi phân loại, hoặc đơn vị duy nhất của ≥ 2 lần nộp trước cùng diễn giải."""
+    u_of = {b: u["code"] for u in units for b in u["branches"]}
+    seen = {}
+    for r in con.execute("SELECT t.description, d.branch_code, d.service FROM dep_match m JOIN bank_tx t ON t.id=m.tx_id JOIN deposits d ON d.id=m.deposit_id"):
+        seen.setdefault(_payer(r[0]), []).append((u_of.get(r[1]), r[2]))
+    for t in txs:
+        h = seen.get(_payer(t["description"]), []) if len(_payer(t["description"])) >= 6 else []
+        us, sv = {x[0] for x in h}, {x[1] for x in h}
+        t["sug"] = t["erp_code"] or (h[0][0] if len(h) >= 2 and len(us) == 1 else None)
+        t["sug_svc"] = h[0][1] if t["sug"] and len(sv) == 1 else None

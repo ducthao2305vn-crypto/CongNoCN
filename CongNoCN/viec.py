@@ -10,6 +10,29 @@ def _u(path, **kw):
     return path + "?" + urlencode(kw)
 
 
+def missing_days(con, a, b):
+    """Các ngày trong [a, b] (đến hôm qua) chưa nạp BCCS; bỏ ngày nghỉ, trừ thứ trong tuần từng có doanh thu."""
+    first = con.execute("SELECT MIN(rev_date) FROM bccs_days").fetchone()[0]
+    if not first:
+        return []
+    hol = ledger.holidays(con)
+    have = {r[0] for r in con.execute("SELECT rev_date FROM bccs_days")}
+    wd = {date.fromisoformat(x).weekday() for x in have}
+    b = min(b, (date.today() - timedelta(days=1)).isoformat())
+    out, x = [], date.fromisoformat(max(first, a))
+    while x.isoformat() <= b:
+        s = x.isoformat()
+        if s not in have and (not hol.is_off(s) or x.weekday() in wd):
+            out.append(s)
+        x += timedelta(days=1)
+    return out
+
+
+def dm(days):
+    """Danh sách ngày dạng 19/12, chỉ hiện 7 ngày cuối."""
+    return (["…"] if len(days) > 7 else []) + [f"{d[8:]}/{d[5:7]}" for d in days[-7:]]
+
+
 def todo(con, tchk):
     t = date.today()
     today, yday = t.isoformat(), (t - timedelta(days=1)).isoformat()
@@ -27,20 +50,10 @@ def todo(con, tchk):
         add("bad", f"{len(tn)} đơn vị chưa nộp đủ tiền BCCS hôm nay – thiếu {sum(r['left'] for r in tn):,.2f}", "/nop-hom-nay", "Xem")
 
     # ---- dữ liệu chưa nạp
-    first = con.execute("SELECT MIN(rev_date) FROM bccs_days").fetchone()[0]
-    if first:
-        hol = ledger.holidays(con)
-        have = {r[0] for r in con.execute("SELECT rev_date FROM bccs_days")}
-        wd = {date.fromisoformat(x).weekday() for x in have}      # các thứ trong tuần từng có doanh thu
-        miss, x = [], date.fromisoformat(max(first, since))
-        while x.isoformat() <= yday:
-            s = x.isoformat()
-            if s not in have and (not hol.is_off(s) or x.weekday() in wd):
-                miss.append(s)
-            x += timedelta(days=1)
-        if miss:
-            add("bad", f"Chưa nạp BCCS {len(miss)} ngày: " + ", ".join(f"{m[8:]}/{m[5:7]}" for m in miss[-7:]) + (" …" if len(miss) > 7 else ""),
-                "/nap-doanh-thu", "Nạp file")
+    miss = missing_days(con, since, yday)
+    if miss:
+        add("bad", f"Chưa nạp BCCS {len(miss)} ngày: " + ", ".join(f"{m[8:]}/{m[5:7]}" for m in miss[-7:]) + (" …" if len(miss) > 7 else ""),
+            "/nap-doanh-thu", "Nạp file")
     p = con.execute("SELECT MAX(date_to) FROM import_batches WHERE kind='PAYMENT'").fetchone()[0]
     if p and p < yday:
         add("warn", f"Payment mới nạp đến {p[8:]}/{p[5:7]}", "/nap-doanh-thu", "Nạp file")
@@ -56,7 +69,7 @@ def todo(con, tchk):
     n, a = con.execute("SELECT COUNT(*), COALESCE(SUM(credit),0) FROM bank_tx WHERE cls='DT' AND credit>0 AND tx_date>=? "
                        "AND id NOT IN (SELECT tx_id FROM dep_match)", (since,)).fetchone()
     if n:
-        add("warn", f"{n} khoản tiền đã về ngân hàng nhưng chưa nhập tay – {a:,.2f}", _u("/nop-tien", d1=since, d2=today), "Nhập")
+        add("warn", f"{n} khoản tiền đã về ngân hàng nhưng chưa nhập tay – {a:,.2f}", _u("/nop-tien", d1=since, d2=today) + "#stmtbox", "Nhập")
     # khoản nộp mà sao kê của ngân hàng đó đã nạp tới ngày nộp nhưng không thấy tiền
     n, a = con.execute("SELECT COUNT(*), COALESCE(SUM(d.amount),0) FROM deposits d JOIN (SELECT a.bank, MAX(t.tx_date) m FROM bank_accounts a "
                        "JOIN bank_tx t ON t.account_no=a.account_no GROUP BY a.bank) s ON s.bank=d.bank "

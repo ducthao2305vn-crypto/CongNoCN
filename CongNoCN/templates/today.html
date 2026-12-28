@@ -3,6 +3,7 @@
 <div class="card"><form class="inline"><label>Ngày kiểm tra<input type="date" name="day" value="{{day}}" onchange="this.form.submit()"></label><button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form>
 <p class="muted">Mỗi đơn vị phải nộp hết doanh thu có <b>hạn nộp = ngày {{day}}</b> trước {{info.cutoff}} (doanh thu ngày làm việc trước, cộng các ngày nghỉ dồn lại). Cột "Nợ cũ quá hạn" là doanh thu các ngày trước nữa vẫn chưa nộp đủ. Chỉ áp dụng BCCS — Payment theo dõi theo hóa đơn.</p>
 {% if info.is_off %}<p class="bad">Ngày {{day}} là ngày nghỉ — không có hạn nộp; doanh thu dồn sang ngày làm việc kế tiếp.</p>{% endif %}</div>
+{% if miss %}<div class="flash err">⚠ Chưa nạp file BCCS ngày {{ miss|join(', ') }}. Số liệu dưới đây chưa đủ, đừng gửi nhắc nợ trước khi nạp. <a href="/nap-doanh-thu">Nạp file →</a></div>{% endif %}
 {% set cnt = {'OK':0,'LATE':0,'PART':0,'NOPAY':0} %}{% for r in rows %}{% if r.status in cnt %}{% set _ = cnt.update({r.status: cnt[r.status]+1}) %}{% endif %}{% endfor %}
 <div class="sumbox" style="display:flex;gap:10px;margin:8px 0">
 <div class="card" style="margin:0"><span class="ok">✓ Nộp đủ đúng giờ</span><b style="font-size:20px;display:block">{{cnt.OK}}</b></div>

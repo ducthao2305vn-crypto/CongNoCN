@@ -40,6 +40,32 @@ def lookup(con, raw):
     return res
 
 
+def search(con, raw):
+    """Ô tìm nhanh: tra đúng giá trị trước, sau đó tìm gần đúng theo tên chi nhánh / khách hàng / account / hợp đồng."""
+    v = " ".join((raw or "").split())
+    if len(v) < 2:
+        return []
+    out = lookup(con, v)
+    if out and not out[0]["title"].startswith(("Tiền nộp có", "Sao kê có")):
+        return out
+    like = "%" + v.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    more = []
+    m1, td = date.today().replace(day=1).isoformat(), date.today().isoformat()
+    for b in con.execute("SELECT code, name, erp_code FROM branches WHERE (code LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR erp_code LIKE ? ESCAPE '\\') "
+                         "AND code NOT LIKE '\\_\\_%' ESCAPE '\\' ORDER BY active DESC, code LIMIT 5", (like, like, like)):
+        more.append({"title": f"Chi nhánh {b['code']} – {b['name']}", "rows": [],
+                     "links": [["Tiền nộp", _u("/nop-tien", d1=m1, d2=td, f_branch=b["erp_code"] or b["code"])],
+                               ["Sổ chi tiết BCCS", _u("/so-chi-tiet", service="BCCS", branch=b["code"])],
+                               ["Payment theo hóa đơn", _u("/cuoc-ton", branch=b["code"])]]})
+    rs = con.execute("SELECT subscriber, customer, contract, COUNT(*) n, SUM(amount) a FROM payment_rev WHERE subscriber LIKE ? ESCAPE '\\' OR customer LIKE ? ESCAPE '\\' "
+                     "OR contract LIKE ? ESCAPE '\\' OR invoice_no LIKE ? ESCAPE '\\' GROUP BY subscriber, customer, contract ORDER BY n DESC LIMIT ?", (like,) * 4 + (LIM,)).fetchall()
+    if rs:
+        more.append({"title": "Khách hàng Payment", "head": ["Tài khoản", "Khách hàng", "Hợp đồng", "Số HĐ", "Tổng tiền"],
+                     "rows": [[r["subscriber"], r["customer"], r["contract"], str(r["n"]), f"{r['a']:,.2f}"] for r in rs],
+                     "links": [["Mở danh sách hóa đơn còn nợ", _u("/hd-chua-gach", q=v)]]})
+    return more + out
+
+
 def _lookup(con, v):
     out = []
     if not v or len(v) > 200:

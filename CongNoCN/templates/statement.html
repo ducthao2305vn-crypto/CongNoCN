@@ -1,10 +1,11 @@
 {% extends "base.html" %}{% block body %}
 <h2>Sổ chi tiết công nợ chi nhánh</h2>
 <div class="card"><form class="inline">
-<label>Dịch vụ<select name="service">{% for x in SERVICES %}<option {{'selected' if x==service}}>{{x}}</option>{% endfor %}</select></label>
-<label>Chi nhánh<select name="branch">{% for b in brs %}<option value="{{b.code}}" {{'selected' if b.code==branch}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></label>
+<label>Dịch vụ<select name="service" onchange="this.form.submit()">{% for x in SERVICES %}<option {{'selected' if x==service}}>{{x}}</option>{% endfor %}</select></label>
+<label>Chi nhánh<select name="branch" onchange="this.form.submit()"><option value="">-- chọn chi nhánh --</option>{% for b in brs %}<option value="{{b.code}}" {{'selected' if b.code==branch}}>{{b.code}} - {{b.name}}</option>{% endfor %}</select></label>
 <label>Từ<input type="date" name="d1" value="{{d1}}"></label><label>Đến<input type="date" name="d2" value="{{d2}}"></label>
 <button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form></div>
+{% if not branch %}<p>Chọn chi nhánh ở trên để xem sổ.</p>{% endif %}
 {% if branch %}<table data-pgmin="40"><tr><th>Ngày</th><th class="n">Doanh thu (Nợ)</th><th class="n">Nộp tiền (Có)</th><th class="n">Số dư</th></tr>
 <tr class="keep"><td>Số dư đầu kỳ</td><td></td><td></td><td class="n"><b>{{opening|m}}</b></td></tr>
 {% for l in lines %}<tr><td>{{l.date}}</td><td class="n">{{l.rev|m}}</td><td class="n">{{l.dep|m}}</td><td class="n">{{l.balance|m}}</td></tr>{% endfor %}

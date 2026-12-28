@@ -5,14 +5,14 @@
 <p class="muted">Nạp lại sao kê trùng ngày không bị nhân đôi (giao dịch đã có sẽ bỏ qua). Tài khoản mới được tự thêm: ngân hàng đoán theo định dạng file, THU/CHI đoán theo số giao dịch thu/chi — kiểm tra ở bảng dưới.</p></div>
 {% if results %}<table><tr><th>File</th><th>Tài khoản</th><th>NH</th><th>Loại TK</th><th class="n">Giao dịch</th><th class="n">Mới</th><th class="n">Đã có</th><th class="n">Tổng tiền vào</th></tr>
 {% for r in results %}<tr><td>{{r.file}}</td>{% if r.ok %}<td>{{r.account}}</td><td>{{r.bank}}</td><td>{{r.purpose}}</td><td class="n">{{r.n}}</td><td class="n">{{r.new}}</td><td class="n">{{r.dup}}</td><td class="n">{{r.credit|m}}</td>{% else %}<td colspan="7" class="bad">LỖI: {{r.err}}</td>{% endif %}</tr>{% endfor %}</table>{% endif %}
-<h3>Tài khoản ngân hàng</h3>
+<details class="card" {{'open' if results}}><summary><b>Tài khoản ngân hàng ({{accs|length}})</b> <span class="muted">— chỉ mở khi cần đổi loại hoặc tên tài khoản</span></summary>
 <p class="muted"><b>Chuyên thu</b>: tiền vào mặc định là doanh thu (DT). <b>Chuyên chi</b>: tiền vào mặc định là <b>Chờ xác nhận</b> — có thể nhân viên nộp nhầm doanh thu; kế toán chọn "Doanh thu" (nộp nhầm, vẫn đối chiếu) hoặc "Nội bộ" (chuyển quỹ, hoàn tiền…). Diễn giải có chữ fund transfer / charges / comissão / interest… tự xếp Nội bộ. <b>Đối tác trả VTL</b>: tiền đối tác/khách hàng lớn trả thẳng cho công ty, không phải doanh thu chi nhánh nộp — không đưa vào đối chiếu.</p>
 <table><tr><th>Số TK</th><th>Ngân hàng</th><th>Loại</th><th>Tên gợi nhớ</th><th>Giao dịch</th><th>Từ → đến</th><th class="n">Chờ xác nhận</th><th></th></tr>
 {% for a in accs %}<tr><form method="post"><input type="hidden" name="action" value="account"><input type="hidden" name="account_no" value="{{a.account_no}}">
 <td><a href="?acc={{a.account_no}}&d1={{d1}}&d2={{d2}}">{{a.account_no}}</a></td>
 <td><select name="bank">{% for x in BANKS %}<option {{'selected' if x==a.bank}}>{{x}}</option>{% endfor %}</select></td>
 <td><select name="purpose"><option value="THU" {{'selected' if a.purpose=='THU'}}>Chuyên thu</option><option value="CHI" {{'selected' if a.purpose=='CHI'}}>Chuyên chi</option></select></td>
-<td><input name="name" value="{{a.name or ''}}"></td><td class="n">{{a.n}}</td><td>{{a.dmin or ''}} → {{a.dmax or ''}}</td><td class="n {{'bad' if a.cho}}">{{a.cho|m}}</td><td><button>Lưu</button></td></form></tr>{% endfor %}</table>
+<td><input name="name" value="{{a.name or ''}}"></td><td class="n">{{a.n}}</td><td>{{a.dmin or ''}} → {{a.dmax or ''}}</td><td class="n {{'bad' if a.cho}}">{{a.cho|m}}</td><td><button>Lưu</button></td></form></tr>{% endfor %}</table></details>
 <h3>Giao dịch</h3>
 <form class="inline"><label>Từ<input type="date" name="d1" value="{{d1}}"></label><label>Đến<input type="date" name="d2" value="{{d2}}"></label>
 <label>Tài khoản<select name="acc"><option value="">Tất cả</option>{% for a in accs %}<option value="{{a.account_no}}" {{'selected' if a.account_no==acc}}>{{a.bank}} {{a.account_no}} ({{a.purpose}})</option>{% endfor %}</select></label>
