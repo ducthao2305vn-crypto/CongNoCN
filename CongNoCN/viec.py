@@ -92,6 +92,10 @@ def todo(con, tchk):
     if ov:
         add("bad", f"{len(ov)} hóa đơn đã hủy / giảm tiền nhưng còn giữ {sum(r['excess'] for r in ov):,.2f} của khoản nộp", "/hd-huy", "Xử lý")
 
+    import trunghd
+    dg = [g for g in trunghd.groups(con, since) if g["state"] == "NEW" and g["type"] in trunghd.STRONG]
+    if dg:
+        add("warn", f"{len(dg)} account nghi xuất trùng hóa đơn – có thể thừa {sum(g['extra'] for g in dg):,.2f}", _u("/hd-trung", d1=since, d2=today), "Kiểm tra")
     # ---- mapping, nhắc
     for r in con.execute("SELECT source, COUNT(*) n FROM staff_map WHERE confirmed=0 GROUP BY source"):
         add("warn", f"{r['n']} nhân viên {r['source']} mới chờ xác nhận chi nhánh", f"/mapping/{r['source']}?only=new", "Xác nhận")

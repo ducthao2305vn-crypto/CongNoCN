@@ -338,6 +338,11 @@ def import_payment(con, path, filename):
                         (r["invoice_no"], r["pay_date"], r["contract"], r["subscriber"], r["customer"], r["amount"], safety.now()))
     if n_paid:
         p["checks"].append(f"CẢNH BÁO: {n_paid} hóa đơn trong số đó đã được gạch tiền → xem Báo cáo → HĐ hủy còn giữ tiền.")
+    import trunghd
+    fresh = {k for k in seen if k not in old}
+    nd = sum(g["type"] in trunghd.STRONG and g["state"] == "NEW" and any(r["invoice_no"] in fresh for r in g["inv"]) for g in trunghd.groups(con, p["from"], p["to"]))
+    if nd:
+        p["checks"].append(f"CẢNH BÁO: {nd} account có hóa đơn mới nghi xuất trùng → xem Báo cáo → HĐ nghi xuất trùng.")
     if p["dup_in_file"] or p["replaced"]:
         p["checks"].append(f"Chống trùng: bỏ {p['dup_in_file']} hóa đơn lặp trong file, thay {p['replaced']} hóa đơn "
                            "đã có từ lần nạp trước (không cộng đôi).")

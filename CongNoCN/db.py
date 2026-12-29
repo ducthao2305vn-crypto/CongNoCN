@@ -214,6 +214,8 @@ def init_db(path=None):
         con.executescript(safety.SCHEMA)
         import chohd
         con.executescript(chohd.SCHEMA)
+        import trunghd
+        con.executescript(trunghd.SCHEMA)
         cols = [r[1] for r in con.execute("PRAGMA table_info(branches)")]
         if "erp_code" not in cols:        # nâng cấp CSDL cũ
             con.execute("ALTER TABLE branches ADD COLUMN erp_code TEXT")

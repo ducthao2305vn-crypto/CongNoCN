@@ -100,7 +100,7 @@ ACTIONS = {"rs_import": "Nạp file nhân viên theo dõi", "rs_delete": "Xóa f
            "import_openings": "Nạp số dư đầu kỳ", "api_pay_dep_alloc": "Gạch hóa đơn", "api_pay_dep_note": "Ghi chú khoản nộp", "api_pay_dep_wait": "Account chờ HĐ",
            "api_pay_dep_unalloc": "Bỏ gạch hóa đơn", "payment_mark": "Ghi nhận chuyển khoản", "payment_unmark": "Bỏ ghi nhận chuyển khoản",
            "holidays_view": "Sửa lịch nghỉ / mốc giờ", "statements": "Sửa sao kê ngân hàng", "uninv_view": "Nạp file chưa lập HĐ",
-           "pay_over_release": "Trả tiền từ hóa đơn hủy", "lock_view": "Khóa / mở sổ"}
+           "pay_over_release": "Trả tiền từ hóa đơn hủy", "lock_view": "Khóa / mở sổ", "dup_save": "Ghi kết quả hóa đơn trùng"}
 PRE_IMPORT = {"rs_import", "rs_delete", "upload", "upload_run", "deposit_import", "import_openings", "uninv_view", "delete_batch", "delete_range"}
 PRE_DELETE = {"api_deposit_delete", "deposit_delete"}
 
@@ -2078,6 +2078,73 @@ def pay_over_release():
     flash(f"Đã trả tiền về khoản nộp: {amt:,.2f} ({n} dòng) — vào Nhập tiền nộp → Gạch HĐ để gạch cho hóa đơn khác" if n else "Chưa tích hóa đơn nào",
           "ok" if n else "err")
     return redirect(url_for("pay_over_view"))
+
+
+# ------------------------------------------------------------------ Hóa đơn Payment nghi xuất trùng
+DUP_STATES = {"NEW": "Chưa kiểm tra", "DUP": "Đã xác nhận trùng, chờ hủy", "OK": "Không trùng", "ALL": "Tất cả"}
+
+
+@app.get("/hd-trung")
+def dup_view():
+    import trunghd
+    from urllib.parse import urlencode
+    a = request.args
+    d1 = a.get("d1") or date.today().replace(month=1, day=1).isoformat()
+    d2 = a.get("d2") or today()
+    state = a.get("state") if a.get("state") in DUP_STATES else "NEW"
+    typ = a.get("type") if a.get("type") in trunghd.TYPES else ""
+    with db.connect() as con:
+        gs = trunghd.groups(con, d1, d2)
+        trunghd.paid(con, gs, today())
+        units = ledger.erp_options(con)
+        gone = trunghd.cancelled(con)
+    staffs = sorted({r["staff_code"] for x in gs for r in x["inv"]})
+    q = a.get("q", "").strip().lower()
+    if a.get("unit"):
+        gs = [x for x in gs if any(r["unit"] == a["unit"] for r in x["inv"])]
+    if a.get("staff"):
+        gs = [x for x in gs if any(r["staff_code"] == a["staff"] for r in x["inv"])]
+    if q:
+        gs = [x for x in gs if any(q in " ".join(str(r.get(c) or "") for c in ("subscriber", "customer", "contract", "invoice_no")).lower() for r in x["inv"])]
+    new = [x for x in gs if x["state"] == "NEW"]
+    dups = {r["invoice_no"]: r["amount"] for x in gs for r in x["inv"] if r["st"] == "DUP"}
+    k = {"new": len({x["sub"].lower() for x in new}), "new_amt": sum(x["extra"] for x in new), "dup": len(dups), "dup_amt": sum(dups.values()), "gone": gone}
+    if state != "ALL":
+        gs = [x for x in gs if x["state"] == state]
+    cnt = {t: sum(x["type"] == t for x in gs) for t in trunghd.TYPES}
+    if typ:
+        gs = [x for x in gs if x["type"] == typ]
+    staff = trunghd.by_staff(gs)
+    if a.get("xlsx"):
+        res = {"DUP": "Trùng, cần hủy", "OK": "Giữ"}
+        data = [[i, x["sub"], x["customer"], trunghd.TYPES[x["type"]], r["invoice_no"], r["pay_date"], r["amount"], r["service"], r["staff_code"], r["staff_name"],
+                 r["unit"] if r["unit"] != db.UNMAPPED else "Chưa mapping", r["contract"], r["paid"], r["left"], x["n_acc"], x["span"], res.get(r["st"], "Chưa kiểm tra"), r["mnote"] or ""]
+                for i, x in enumerate(gs, 1) for r in x["inv"]]
+        return xlsx(f"HD_NghiTrung_{d1}_{d2}.xlsx", f"HÓA ĐƠN PAYMENT NGHI XUẤT TRÙNG {d1} → {d2}",
+                    ["Nhóm", "Account", "Khách hàng", "Loại nghi trùng", "Số HĐ", "Ngày gạch nợ", "Số tiền", "Dịch vụ", "NV gạch nợ", "Tên", "Mã ERP", "Hợp đồng",
+                     "Đã CK", "Còn nợ", "Số HĐ của account", "Số tháng", "Kết quả", "Ghi chú"], data, "Nghi trùng",
+                    [("Theo nhân viên", f"HÓA ĐƠN NGHI TRÙNG THEO NHÂN VIÊN {d1} → {d2}",
+                      ["NV gạch nợ", "Tên", "Account nghi trùng", "Nghi ngờ cao", "HĐ đã xác nhận trùng", "Tiền xác nhận trùng"],
+                      [[s["code"], s["name"], s["acc"], s["strong"], s["dup"], s["amt"]] for s in staff])])
+    keep = {x: v for x, v in a.items() if x not in ("type", "xlsx") and v}
+
+    def url(t, st=None):
+        return "?" + urlencode({**keep, **({"type": t} if t else {}), **({"staff": st} if st else {})})
+    return render_template("trunghd.html", gs=gs, k=k, cnt=cnt, type=typ, state=state, staff=staff, staffs=staffs, units=units, a=a, d1=d1, d2=d2,
+                           TYPES=trunghd.TYPES, STRONG=trunghd.STRONG, STATES=DUP_STATES, url=url, back=url(typ))
+
+
+@app.post("/hd-trung")
+def dup_save():
+    import trunghd
+    f = request.form
+    invs, dups = f.getlist("inv"), set(f.getlist("dup"))
+    with db.connect() as con:
+        note_op(f"Kiểm tra hóa đơn trùng {f.get('acc', '')}: " + (f"{len(dups)} HĐ trùng" if dups else "không trùng"))
+        trunghd.mark(con, invs, dups, (f.get("note") or "").strip() or None, safety.user(), safety.now())
+    flash(f"Đã lưu {f.get('acc', '')}: " + (f"{len(dups)} HĐ trùng, cần hủy trên hệ thống" if dups else "không trùng"), "ok")
+    back = f.get("back", "")
+    return redirect("/hd-trung" + (back if back.startswith("?") else ""))
 
 
 # ------------------------------------------------------------------ Nhật ký / hoàn tác

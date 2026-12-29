@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block body %}
+<style>tr.gh td{background:var(--g50);border-top:2px solid var(--g300)}tr.gh:hover td{background:var(--g50)!important}.chip{padding:6px 12px;border:1px solid var(--g300);border-radius:8px;text-decoration:none;color:var(--g700);background:#fff;font-size:13px}.chip.on{border-color:var(--brand);background:var(--brand50);color:var(--brand700);font-weight:600}
+.ty{border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600;background:var(--g100);color:var(--g700)}.ty.s{background:var(--err50);color:#B42318}</style>
+<h2>Hóa đơn Payment nghi xuất trùng</h2>
+<div class="card"><form class="inline">
+<label>Ngày gạch nợ từ<input type="date" name="d1" value="{{d1}}"></label><label>đến<input type="date" name="d2" value="{{d2}}"></label>
+<label>Đơn vị (ERP)<select name="unit"><option value="">Tất cả</option>{% for u in units %}<option value="{{u.code}}" {{'selected' if u.code==a.unit}}>{{u.code}} - {{u.name}}</option>{% endfor %}</select></label>
+<label>NV gạch nợ<select name="staff"><option value="">Tất cả</option>{% for s in staffs %}<option {{'selected' if s==a.staff}}>{{s}}</option>{% endfor %}</select></label>
+<label>Tình trạng<select name="state">{% for k,v in STATES.items() %}<option value="{{k}}" {{'selected' if k==state}}>{{v}}</option>{% endfor %}</select></label>
+<label>Tìm account / khách / số HĐ<input name="q" value="{{a.q or ''}}"></label><input type="hidden" name="type" value="{{type}}">
+<button>Xem</button><button name="xlsx" value="1" class="btn g">Xuất Excel</button></form>
+<p class="muted" style="margin-bottom:0">Một account có từ 2 số hóa đơn trong cùng tháng. File Payment không ghi hóa đơn thuộc tháng cước nào, nên khách trả gộp nhiều tháng cũng hiện ở đây: <b>cần kiểm tra trước khi hủy</b>. Đánh dấu ở đây không làm thay đổi công nợ. Công nợ chỉ giảm khi hóa đơn được hủy trên hệ thống và nạp lại file Payment.</p></div>
+<div class="kpi" style="display:flex;gap:12px;flex-wrap:wrap;margin:12px 0">
+<div class="card" style="margin:0">Chưa kiểm tra<b class="{{'bad' if k.new}}" style="font-size:20px;display:block">{{k.new}} account</b><span class="muted">Tiền có thể thừa {{k.new_amt|m}}</span></div>
+<div class="card" style="margin:0">Đã xác nhận trùng, chờ hủy<b class="{{'bad' if k.dup}}" style="font-size:20px;display:block">{{k.dup}} hóa đơn</b><span class="muted">{{k.dup_amt|m}}</span></div>
+<div class="card" style="margin:0">Đã xác nhận trùng, đã hủy trên hệ thống<b class="ok" style="font-size:20px;display:block">{{k.gone}} hóa đơn</b></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><a class="chip {{'on' if not type}}" href="{{url('')}}">Tất cả loại ({{cnt.values()|sum}})</a>{% for t,n in TYPES.items() if cnt[t] %}<a class="chip {{'on' if type==t}}" href="{{url(t)}}">{{n}} ({{cnt[t]}})</a>{% endfor %}</div>
+{% if gs %}<table class="nosort" data-pgmin="30"><tr><th>Trùng?</th><th>Số HĐ</th><th>Ngày gạch nợ</th><th class="n">Số tiền</th><th>Dịch vụ</th><th>NV gạch nợ</th><th>Mã ERP</th><th class="n">Đã CK</th><th class="n">Còn nợ</th><th>Kết quả</th></tr>
+{% for g in gs %}{% set f = 'f' ~ loop.index %}<tr class="gh"><td colspan="10"><form method="post" id="{{f}}" data-g><input type="hidden" name="back" value="{{back}}"><input type="hidden" name="acc" value="{{g.sub}}">{% for r in g.inv %}<input type="hidden" name="inv" value="{{r.invoice_no}}">{% endfor %}
+<div style="display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap"><b>{{g.sub}}</b><span>{{g.customer}}</span><span class="ty {{'s' if g.type in STRONG}}">{{TYPES[g.type]}}</span>
+<span>{{g.inv|length}} HĐ{% if g.extra %} · có thể thừa <b class="bad">{{g.extra|m}}</b>{% endif %}</span>
+<span class="{{'bad' if g.n_acc>g.span else 'muted'}}" title="Số hóa đơn của account so với số tháng từ hóa đơn đầu tiên đến nay. Nhiều hóa đơn hơn số tháng thì khả năng trùng cao hơn.">{{g.n_acc}} HĐ / {{g.span}} tháng</span>
+<span style="margin-left:auto;display:flex;gap:6px;align-items:center"><input name="note" value="{{g.note}}" placeholder="Ghi chú" aria-label="Ghi chú" style="width:170px;padding:5px 9px"><button style="padding:5px 12px">Lưu kết quả</button></span></div></form></td></tr>
+{% for r in g.inv %}<tr class="det"><td><input type="checkbox" name="dup" form="{{f}}" value="{{r.invoice_no}}" aria-label="Hóa đơn trùng" {{'checked' if r.st=='DUP'}}></td><td>{{r.invoice_no}}</td><td>{{r.pay_date}}</td><td class="n">{{r.amount|m}}</td><td>{{r.service}}</td><td>{{r.staff_code}}<div class="muted">{{r.staff_name}}</div></td><td>{{r.unit if r.unit!=UNMAPPED else 'Chưa mapping'}}</td><td class="n">{{r.paid|m}}</td><td class="n">{{r.left|m}}</td>
+<td>{% if r.st=='DUP' %}<span class="bad">Trùng, cần hủy</span>{% elif r.st=='OK' %}<span class="ok">Giữ</span>{% else %}<span class="muted">Chưa kiểm tra</span>{% endif %}{% if r.at %}<div class="muted">{{r.by_user or ''}} {{r.at[:16]}}</div>{% endif %}</td></tr>{% endfor %}{% endfor %}</table>
+<h3>Theo nhân viên</h3><table><tr><th>NV gạch nợ</th><th>Tên</th><th class="n">Account nghi trùng</th><th class="n">Nghi ngờ cao</th><th class="n">HĐ đã xác nhận trùng</th><th class="n">Tiền xác nhận trùng</th></tr>
+{% for s in staff %}<tr><td><a href="{{url(type, s.code)}}">{{s.code}}</a></td><td>{{s.name}}</td><td class="n">{{s.acc}}</td><td class="n">{{s.strong}}</td><td class="n">{{s.dup or '-'}}</td><td class="n">{{s.amt|m}}</td></tr>{% endfor %}</table>
+<p class="muted">Bảng tính theo các dòng đang lọc ở trên. Có tên ở cột nghi trùng chưa có nghĩa là làm sai: trường hợp hai nhân viên cùng xuất thì cả hai đều được tính.</p>
+{% else %}<div class="card ok">✓ Không có hóa đơn nghi trùng theo bộ lọc này.</div>{% endif %}
+<script>document.querySelectorAll('form[data-g]').forEach(function(f){f.setAttribute('onsubmit','/*confirm(*/');f.addEventListener('submit',function(e){var d=Array.prototype.filter.call(f.elements,function(x){return x.name=='dup'&&x.checked}).map(function(x){return x.value});
+if(!confirm(f.acc.value+'\n'+(d.length?'Xác nhận hóa đơn TRÙNG, cần hủy:\n'+d.join('\n'):'Không tích hóa đơn nào: xác nhận account này KHÔNG trùng?')))e.preventDefault();});});</script>
+{% endblock %}

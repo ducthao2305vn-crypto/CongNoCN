@@ -93,7 +93,7 @@ tr.erp td{background:var(--g50)!important}
 {% if not RS %}<a href="/nhac-no" class="{{'on' if request.path.startswith('/nhac-no')}}">🔔 Nhắc nộp tiền</a>
 <a href="/chua-lap-hd" class="{{'on' if request.path.startswith('/chua-lap-hd')}}">🧾 Nhắc lập HĐ</a>{% endif %}
 <a href="/ra-soat" class="{{'on' if request.path.startswith('/ra-soat')}}">🔎 Rà soát kỳ trước</a>
-<div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/tuan-thu') or (request.path=='/nop-hom-nay') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path in ('/hd-chua-gach','/hd-huy','/cho-hoa-don','/thu-gach-no')) or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
+<div class="dd {{'on' if (request.path=='/bao-cao-erp') or (request.path=='/tuan-thu') or (request.path=='/nop-hom-nay') or (request.path=='/bao-cao' and request.args.get('service','BCCS')=='BCCS') or (request.path=='/bao-cao' and request.args.get('service')=='PAYMENT') or (request.path=='/cuoc-ton') or (request.path in ('/hd-chua-gach','/hd-trung','/hd-huy','/cho-hoa-don','/thu-gach-no')) or (request.path=='/so-chi-tiet') or (request.path=='/doi-chieu')}}"><span class="ddh" tabindex="0">📈 Báo cáo ▾</span><div class="ddm">
 <div class="mh">Thu nộp BCCS</div>
 <a href="/nop-hom-nay" class="{{'on' if request.path=='/nop-hom-nay'}}">Kiểm tra nộp tiền hôm nay (BCCS)</a>
 <a href="/tuan-thu" class="{{'on' if request.path=='/tuan-thu'}}">Tuân thủ nộp tiền BCCS</a>
@@ -103,6 +103,7 @@ tr.erp td{background:var(--g50)!important}
 <a href="/hd-chua-gach" class="{{'on' if request.path=='/hd-chua-gach'}}">HĐ Payment gạch 1 phần / chưa gạch</a>
 <a href="/thu-gach-no" class="{{'on' if request.path=='/thu-gach-no'}}">Thu và gạch nợ (Payment)</a>
 <a href="/cho-hoa-don" class="{{'on' if request.path=='/cho-hoa-don'}}">Khách nộp trước chờ HĐ</a>
+<a href="/hd-trung" class="{{'on' if request.path=='/hd-trung'}}">HĐ nghi xuất trùng</a>
 <a href="/hd-huy" class="{{'on' if request.path=='/hd-huy'}}">HĐ hủy còn giữ tiền</a>
 <a href="/bao-cao?service=PAYMENT" class="{{'on' if request.path=='/bao-cao' and request.args.get('service')=='PAYMENT'}}">Báo cáo Payment</a>
 <div class="mh">Tổng hợp và đối chiếu</div>

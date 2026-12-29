@@ -15,6 +15,7 @@
 {{qa('Khoản nộp báo "Chưa thấy" trên sao kê','Sao kê ngày đó chưa nạp, hoặc số tiền / ngân hàng nhập khác với sao kê. Kiểm tra lại, hoặc bấm Ghép để chọn giao dịch bằng tay.','/doi-chieu','Mở Đối chiếu NH')}}
 {{qa('Đã nhập tiền Payment nhưng hóa đơn vẫn còn nợ','Ở dòng khoản nộp, bấm "Gạch HĐ" và chọn hóa đơn. Nếu hóa đơn không hiện, kiểm tra nhân viên gạch nợ đã được gán đúng chi nhánh chưa.','/mapping/PAYMENT','Mở Mapping Payment')}}
 {{qa('Khách nộp trước, chưa có hóa đơn','Khi nhập khoản nộp, chọn dịch vụ PAYMENT và điền account khách. Lúc nạp file có hóa đơn của account đó, app tự gạch.','/cho-hoa-don','Xem khách nộp trước')}}
+{{qa('Một khách bị xuất hai hóa đơn trong tháng','Mở báo cáo HĐ nghi xuất trùng, tích hóa đơn sai rồi Lưu kết quả. Sau đó hủy hóa đơn trên hệ thống và nạp lại file Payment để công nợ giảm.','/hd-trung','Mở HĐ nghi xuất trùng')}}
 {{qa('Doanh thu một ngày bị sai hoặc thiếu','Xuất lại file từ hệ thống rồi nạp lại: dữ liệu ngày đó được thay mới, không bị cộng hai lần.','/kiem-tra-import','Kiểm tra sai lệch import')}}
 {{qa('Báo "đã khóa sổ"','Ngày bạn nhập thuộc kỳ đã khóa. Kiểm tra lại ngày; nếu đúng là phải sửa kỳ cũ thì báo người quản lý mở khóa.')}}
 <h3>Mẹo làm nhanh</h3>
@@ -32,6 +33,7 @@
 {{qa('A deposit is not found on the statement','The statement for that day is not imported, or the amount / bank differs. Check it, or match the transaction by hand.','/doi-chieu','Open bank reconciliation')}}
 {{qa('Payment money entered but the invoice is still open','Open the deposit line and select its invoices. If the invoice is not listed, check that its collector is mapped to the right branch.','/mapping/PAYMENT','Open Payment mapping')}}
 {{qa('The customer paid before the invoice exists','Choose service PAYMENT and enter the customer account on the deposit. The invoice is settled automatically when it is imported.','/cho-hoa-don','See prepaid customers')}}
+{{qa('A customer has two invoices in one month','Open the suspected duplicate report, tick the wrong invoice and save. Then cancel it in the source system and re-import the Payment file so the receivable goes down.','/hd-trung','Open suspected duplicates')}}
 {{qa('Revenue of a day is wrong or missing','Export the file again and re-import it: that day is replaced, never added twice.','/kiem-tra-import','Check import differences')}}
 {{qa('The period is locked','The date belongs to a locked period. Check the date; if the old period must change, ask your manager to unlock it.')}}
 <h3>Tips</h3>
